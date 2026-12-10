@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="CityCampaign" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/city_campaign.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+objectives = Array[Dictionary]([{
+"id": "c1_road", "chapter": 1, "title": "Con đường đầu tiên", "rule": "roads", "category": 0, "reward": 100,
+"speaker": "Mai", "line": "Nối dài đường vào để những ngôi nhà mới có lối đi."
+}, {
+"id": "c1_homes", "chapter": 1, "title": "Những mái nhà đầu tiên", "rule": "homes", "category": 1, "reward": 200,
+"speaker": "Chú Nam", "line": "Chúng tôi muốn chuyển đến. Hãy dành chỗ cho hai mái nhà cạnh đường."
+}, {
+"id": "c1_services", "chapter": 1, "title": "Bật đèn, mở nước", "rule": "services", "category": 3, "reward": 150,
+"speaker": "Mai", "line": "Nhà đã sẵn sàng. Điện và nước cần đủ cho ít nhất 32 người."
+}, {
+"id": "c1_neighbors", "chapter": 1, "title": "Chào những người hàng xóm", "rule": "neighbors", "category": 1, "reward": 150,
+"speaker": "Chú Nam", "line": "Đủ hạ tầng rồi, mọi người sẽ tự chuyển đến. Không cần bấm thu cư dân."
+}, {
+"id": "c1_green", "chapter": 1, "title": "Một khoảng xanh để gặp nhau", "rule": "green", "category": 4, "reward": 150,
+"speaker": "Chú Nam", "line": "Có một khu vườn gần nhà thì khu phố sẽ dễ chịu hơn nhiều."
+}, {
+"id": "c1_neighborhood", "chapter": 1, "title": "Khu phố tự vận hành", "rule": "neighborhood", "category": 1, "reward": 400,
+"speaker": "Mai", "line": "Đón 50 cư dân, giữ dịch vụ đủ dùng và cân đối ngân sách qua 3 kỳ thu."
+}, {
+"id": "c2_commerce", "chapter": 2, "title": "Cửa hàng của khu phố", "rule": "commerce", "category": 2, "reward": 250,
+"speaker": "Linh", "line": "Tôi muốn mở cửa hàng ở đây. Khách hàng là cư dân, không phải những căn nhà trống."
+}, {
+"id": "c2_green", "chapter": 2, "title": "Không gian chung", "rule": "shared_green", "category": 4, "reward": 250,
+"speaker": "Chú Nam", "line": "Hãy để ít nhất hai căn nhà được hưởng khoảng xanh của khu phố."
+}, {
+"id": "c2_neighborhood", "chapter": 2, "title": "Khu phố bắt đầu sống", "rule": "district", "category": 1, "reward": 600,
+"speaker": "Mai", "line": "100 cư dân, hài lòng từ 80% và 3 kỳ thu cân đối. Vị trí công viên rất quan trọng."
+}, {
+"id": "c3_capacity", "chapter": 3, "title": "Sẵn sàng cho ngày mai", "rule": "capacity", "category": 3, "reward": 300,
+"speaker": "Mai", "line": "Chuẩn bị nhà ở, điện và nước cho 200 người trước khi mở rộng thêm."
+}, {
+"id": "c3_stable", "chapter": 3, "title": "Nơi mọi người muốn ở lại", "rule": "town", "category": 1, "reward": 1000,
+"speaker": "Chú Nam", "line": "Đông hơn, nhưng vẫn đáng sống: 200 cư dân, đủ dịch vụ và ngân sách ổn định."
+}, {
+"id": "c3_square", "chapter": 3, "title": "Trái tim của thị trấn", "rule": "square", "category": 4, "reward": 500,
+"speaker": "Linh", "line": "Một đài phun nước cạnh đường và gần nhà sẽ là nơi mọi người gặp nhau."
+}])
+stories = Array[Dictionary]([{
+"id": "welcome", "after": "", "eyebrow": "CHƯƠNG 1 · NHỮNG NGƯỜI HÀNG XÓM ĐẦU TIÊN", "speaker": "Mai · Trợ lý quy hoạch",
+"title": "Từ một con đường nhỏ", "body": "Khu đất này đang chờ những người hàng xóm đầu tiên. Anh quyết định hình dáng thị trấn: đường ở đâu, nhà bên nào, chỗ nào dành cho cây xanh.\n\nKéo bản đồ để quan sát, chụm hai ngón để đổi góc nhìn gần xa. Chạm mục tiêu bên trái để xem gợi ý chỗ xây; anh vẫn tự chọn và xác nhận.", "button": "Bắt đầu khu phố", "icon": "home"
+}, {
+"id": "first_neighbors", "after": "c1_neighbors", "eyebrow": "CƯ DÂN ĐẦU TIÊN", "speaker": "Chú Nam · Người hàng xóm mới",
+"title": "Chúng tôi đến rồi!", "body": "Cảm ơn đã giúp nơi này trở thành một khu phố. Một khoảng xanh gần nhà sẽ khiến mọi người muốn ở lại.\n\nThành phố bắt đầu có thuế. Hãy xem cả thu và chi: có nguồn thu chưa có nghĩa đã có lãi.", "button": "Tạo một khoảng xanh", "icon": "people"
+}, {
+"id": "chapter_one", "after": "c1_neighborhood", "eyebrow": "HOÀN THÀNH CHƯƠNG 1", "speaker": "Mai · Trợ lý quy hoạch",
+"title": "Khu phố đầu tiên của anh", "body": "50 người đã có nơi ở và khu phố cân đối thu chi qua 3 kỳ. Thành quả này đến từ cách anh bố trí và đầu tư.\n\nLinh muốn mở một cửa hàng. Tiếp theo, mình sẽ tạo nơi mua sắm và không gian chung cho cả khu phố.", "button": "Khám phá chương 2", "icon": "city"
+}, {
+"id": "chapter_two", "after": "c2_neighborhood", "eyebrow": "HOÀN THÀNH CHƯƠNG 2", "speaker": "Linh · Chủ cửa hàng",
+"title": "Khu phố bắt đầu sống", "body": "Nơi này đã có hàng xóm, cửa hàng và những khoảng xanh. 100 cư dân đang cùng tạo nên một khu phố.\n\nTrước khi đón thêm người, hãy chuẩn bị sức chứa và dịch vụ. Thành phố lớn lên cần được chăm sóc nhiều hơn.", "button": "Chuẩn bị mở rộng", "icon": "shop"
+}, {
+"id": "town_complete", "after": "c3_square", "eyebrow": "HOÀN THÀNH BA CHƯƠNG", "speaker": "Mai · Trợ lý quy hoạch",
+"title": "Nơi mọi người muốn ở lại", "body": "Từ con đường nhỏ, anh đã xây nên một thị trấn có đời sống riêng. Quảng trường là nơi ghi dấu chặng đường ấy.\n\nAnh có thể tiếp tục xây, chỉnh trang khu phố hoặc lưu lại để lần sau trở về. Thành phố vẫn còn nhiều chỗ cho ý tưởng của anh.", "button": "Tiếp tục xây thành phố", "icon": "park"
+}])

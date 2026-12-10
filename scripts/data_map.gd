@@ -1,0 +1,23 @@
+extends Resource
+class_name DataMap
+
+@export var cash:int = 10000
+@export var structures:Array[DataStructure]
+@export var population: int = 0
+@export var peak_population: int = 0
+@export var cycle_seconds: int = 0
+@export var completed_objectives: Array[String] = []
+@export var seen_stories: Array[String] = []
+@export var stable_cycles: int = 0
+@export var shortage_seconds: int = 0
+
+
+func copy_progress_to(target: DataMap) -> void:
+	target.cash = cash
+	target.population = population
+	target.peak_population = peak_population
+	target.cycle_seconds = cycle_seconds
+	target.completed_objectives = completed_objectives.duplicate()
+	target.seen_stories = seen_stories.duplicate()
+	target.stable_cycles = stable_cycles
+	target.shortage_seconds = shortage_seconds

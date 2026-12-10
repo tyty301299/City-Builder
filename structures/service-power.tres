@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="Structure" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/structure.gd" id="1"]
+[ext_resource type="PackedScene" path="res://models/power_station.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+model = ExtResource("2")
+price = 800
+kind = 5
+capacity = 200
+upkeep = 8

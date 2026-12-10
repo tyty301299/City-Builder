@@ -1,0 +1,151 @@
+class_name SaveStore
+extends RefCounted
+## Validate into a new map first; never discard the live city on read failure.
+
+const VERSION: int = 2
+
+
+static func encode(map: DataMap, catalog: Array[Structure]) -> Dictionary:
+	var cells: Array[Dictionary] = []
+	for cell: DataStructure in map.structures:
+		if cell.structure < 0 or cell.structure >= catalog.size():
+			return {}
+		cells.append({"x": cell.position.x, "z": cell.position.y,
+			"orientation": cell.orientation,
+			"id": catalog[cell.structure].resource_path.get_file().get_basename()})
+	return {"schema_version": VERSION, "cash": map.cash, "cells": cells,
+		"population": map.population, "peak_population": map.peak_population,
+		"cycle_seconds": map.cycle_seconds,
+		"completed_objectives": map.completed_objectives.duplicate(),
+		"seen_stories": map.seen_stories.duplicate(),
+		"stable_cycles": map.stable_cycles, "shortage_seconds": map.shortage_seconds}
+
+
+static func decode(value: Variant, catalog: Array[Structure]) -> DataMap:
+	if not value is Dictionary:
+		return null
+	var document: Dictionary = value
+	if not _integer(document.get("schema_version"), 1, VERSION) or not _integer(document.get("cash"), 0, 2000000000):
+		return null
+	if not document.get("cells") is Array:
+		return null
+	var cells: Array = document["cells"]
+	if cells.size() > 1024:
+		return null
+	var ids: Dictionary = {}
+	for i: int in range(catalog.size()):
+		ids[catalog[i].resource_path.get_file().get_basename()] = i
+	var occupied: Dictionary = {}
+	var result := DataMap.new()
+	result.cash = int(document["cash"])
+	for field: String in ["population", "peak_population", "cycle_seconds"]:
+		var maximum: int = 9 if field == "cycle_seconds" else 100000
+		if not _integer(document.get(field, 0), 0, maximum):
+			return null
+		result.set(field, int(document.get(field, 0)))
+	if int(document["schema_version"]) == 1:
+		if not _integer(document.get("quest_step", 0), 0, 7):
+			return null
+		# Credit old milestones without paying again or replaying old chapters.
+		var credited: int = [0, 1, 2, 4, 5, 6, 9, 12][int(document.get("quest_step", 0))]
+		for i: int in range(credited):
+			result.completed_objectives.append(str(CityScenario.CAMPAIGN.objectives[i].id))
+		for story: Dictionary in CityScenario.CAMPAIGN.stories:
+			if str(story.after).is_empty() or result.completed_objectives.has(str(story.after)):
+				result.seen_stories.append(str(story.id))
+	else:
+		if not _read_progress(document, result):
+			return null
+	result.peak_population = maxi(result.peak_population, result.population)
+	for entry: Variant in cells:
+		if not entry is Dictionary:
+			return null
+		if not _integer(entry.get("x"), BuildRules.MIN_CELL, BuildRules.MAX_CELL):
+			return null
+		if not _integer(entry.get("z"), BuildRules.MIN_CELL, BuildRules.MAX_CELL):
+			return null
+		if not _integer(entry.get("orientation"), 0, 23) or not ids.has(entry.get("id")):
+			return null
+		var position := Vector2i(int(entry["x"]), int(entry["z"]))
+		if occupied.has(position):
+			return null
+		occupied[position] = true
+		var cell := DataStructure.new()
+		cell.position = position
+		cell.orientation = int(entry["orientation"])
+		cell.structure = ids[entry["id"]]
+		cell.structure_id = entry["id"]
+		result.structures.append(cell)
+	return result
+
+
+static func _read_progress(document: Dictionary, result: DataMap) -> bool:
+	var completed: Variant = document.get("completed_objectives")
+	var seen: Variant = document.get("seen_stories")
+	if not completed is Array or not seen is Array:
+		return false
+	if completed.size() > CityScenario.CAMPAIGN.objectives.size() or seen.size() > CityScenario.CAMPAIGN.stories.size():
+		return false
+	for i: int in range(completed.size()):
+		if not completed[i] is String or completed[i] != str(CityScenario.CAMPAIGN.objectives[i].id):
+			return false
+		result.completed_objectives.append(completed[i])
+	var allowed: Array[String] = []
+	for story: Dictionary in CityScenario.CAMPAIGN.stories:
+		if str(story.after).is_empty() or result.completed_objectives.has(str(story.after)):
+			allowed.append(str(story.id))
+	for id: Variant in seen:
+		if not id is String or not allowed.has(id) or result.seen_stories.has(id):
+			return false
+		result.seen_stories.append(id)
+	if not _integer(document.get("stable_cycles"), 0, CityScenario.STABLE_CYCLES):
+		return false
+	if not _integer(document.get("shortage_seconds"), 0, 86400):
+		return false
+	result.stable_cycles = int(document["stable_cycles"])
+	result.shortage_seconds = int(document["shortage_seconds"])
+	return true
+
+
+static func write(path: String, map: DataMap, catalog: Array[Structure]) -> Error:
+	var document: Dictionary = encode(map, catalog)
+	if decode(document, catalog) == null:
+		return ERR_INVALID_DATA
+	var error: Error = DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	if error != OK:
+		return error
+	var temporary: String = path + ".tmp"
+	var file := FileAccess.open(temporary, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_string(JSON.stringify(document))
+	file.flush()
+	error = file.get_error()
+	file.close()
+	if error != OK:
+		return error
+	if read_file(temporary, catalog) == null:
+		return ERR_FILE_CORRUPT
+	if FileAccess.file_exists(path) and read_file(path, catalog) != null:
+		error = DirAccess.copy_absolute(path, path + ".bak")
+		if error != OK:
+			return error
+	return DirAccess.rename_absolute(temporary, path)
+
+
+static func read_file(path: String, catalog: Array[Structure]) -> DataMap:
+	if not FileAccess.file_exists(path):
+		return null
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null or file.get_length() > 2097152:
+		return null
+	var parser := JSON.new()
+	if parser.parse(file.get_as_text()) != OK:
+		return null
+	return decode(parser.data, catalog)
+
+
+static func _integer(value: Variant, minimum: int, maximum: int) -> bool:
+	if not (value is int or value is float):
+		return false
+	return is_finite(float(value)) and float(value) == floor(float(value)) and value >= minimum and value <= maximum
