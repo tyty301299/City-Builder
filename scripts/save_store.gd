@@ -2,7 +2,7 @@ class_name SaveStore
 extends RefCounted
 ## Validate into a new map first; never discard the live city on read failure.
 
-const VERSION: int = 2
+const VERSION: int = 4
 
 
 static func encode(map: DataMap, catalog: Array[Structure]) -> Dictionary:
@@ -13,7 +13,7 @@ static func encode(map: DataMap, catalog: Array[Structure]) -> Dictionary:
 		cells.append({"x": cell.position.x, "z": cell.position.y,
 			"orientation": cell.orientation,
 			"id": catalog[cell.structure].resource_path.get_file().get_basename()})
-	return {"schema_version": VERSION, "cash": map.cash, "cells": cells,
+	return {"schema_version": VERSION, "play_mode": map.play_mode, "plot_tier": map.plot_tier, "cash": map.cash, "cells": cells,
 		"population": map.population, "peak_population": map.peak_population,
 		"cycle_seconds": map.cycle_seconds,
 		"completed_objectives": map.completed_objectives.duplicate(),
@@ -37,6 +37,16 @@ static func decode(value: Variant, catalog: Array[Structure]) -> DataMap:
 		ids[catalog[i].resource_path.get_file().get_basename()] = i
 	var occupied: Dictionary = {}
 	var result := DataMap.new()
+	if int(document["schema_version"]) >= 3:
+		if not document.get("play_mode") is String or not CitySlots.MODES.has(document["play_mode"]):
+			return null
+		result.play_mode = str(document["play_mode"])
+	if int(document["schema_version"]) >= 4:
+		if not _integer(document.get("plot_tier"), 0, CityDevelopment.max_tier()):
+			return null
+		result.plot_tier = int(document["plot_tier"])
+		if result.is_creative() and result.plot_tier != CityDevelopment.max_tier():
+			return null
 	result.cash = int(document["cash"])
 	for field: String in ["population", "peak_population", "cycle_seconds"]:
 		var maximum: int = 9 if field == "cycle_seconds" else 100000
@@ -56,6 +66,8 @@ static func decode(value: Variant, catalog: Array[Structure]) -> DataMap:
 	else:
 		if not _read_progress(document, result):
 			return null
+	if result.is_creative() and (not result.completed_objectives.is_empty() or not result.seen_stories.is_empty()):
+		return null
 	result.peak_population = maxi(result.peak_population, result.population)
 	for entry: Variant in cells:
 		if not entry is Dictionary:
@@ -67,6 +79,8 @@ static func decode(value: Variant, catalog: Array[Structure]) -> DataMap:
 		if not _integer(entry.get("orientation"), 0, 23) or not ids.has(entry.get("id")):
 			return null
 		var position := Vector2i(int(entry["x"]), int(entry["z"]))
+		if not CityDevelopment.owns(result, position):
+			return null
 		if occupied.has(position):
 			return null
 		occupied[position] = true
@@ -111,6 +125,10 @@ static func write(path: String, map: DataMap, catalog: Array[Structure]) -> Erro
 	var document: Dictionary = encode(map, catalog)
 	if decode(document, catalog) == null:
 		return ERR_INVALID_DATA
+	for existing_path: String in [path, path + ".bak"]:
+		var existing: DataMap = read_file(existing_path, catalog)
+		if existing != null and existing.play_mode != map.play_mode:
+			return ERR_INVALID_DATA
 	var error: Error = DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	if error != OK:
 		return error
@@ -133,7 +151,7 @@ static func write(path: String, map: DataMap, catalog: Array[Structure]) -> Erro
 	return DirAccess.rename_absolute(temporary, path)
 
 
-static func read_file(path: String, catalog: Array[Structure]) -> DataMap:
+static func read_file(path: String, catalog: Array[Structure], expected_mode: String = "") -> DataMap:
 	if not FileAccess.file_exists(path):
 		return null
 	var file := FileAccess.open(path, FileAccess.READ)
@@ -142,7 +160,10 @@ static func read_file(path: String, catalog: Array[Structure]) -> DataMap:
 	var parser := JSON.new()
 	if parser.parse(file.get_as_text()) != OK:
 		return null
-	return decode(parser.data, catalog)
+	var result: DataMap = decode(parser.data, catalog)
+	if result != null and not expected_mode.is_empty() and result.play_mode != expected_mode:
+		return null
+	return result
 
 
 static func _integer(value: Variant, minimum: int, maximum: int) -> bool:

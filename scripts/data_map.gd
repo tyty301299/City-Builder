@@ -1,6 +1,8 @@
 extends Resource
 class_name DataMap
 
+@export var play_mode: String = "campaign"
+@export var plot_tier: int = 2
 @export var cash:int = 10000
 @export var structures:Array[DataStructure]
 @export var population: int = 0
@@ -13,6 +15,8 @@ class_name DataMap
 
 
 func copy_progress_to(target: DataMap) -> void:
+	target.play_mode = play_mode
+	target.plot_tier = plot_tier
 	target.cash = cash
 	target.population = population
 	target.peak_population = peak_population
@@ -21,3 +25,7 @@ func copy_progress_to(target: DataMap) -> void:
 	target.seen_stories = seen_stories.duplicate()
 	target.stable_cycles = stable_cycles
 	target.shortage_seconds = shortage_seconds
+
+
+func is_creative() -> bool:
+	return play_mode in ["sandbox", "showcase"]

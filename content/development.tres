@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="CityDevelopmentConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/city_development_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+plot_sizes = Array[int]([16, 24, 32])
+plot_prices = Array[int]([1200, 2400])
+plot_population = Array[int]([50, 100])

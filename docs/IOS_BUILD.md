@@ -1,5 +1,7 @@
 # Chạy và build prototype iOS
 
+Hướng dẫn build Android/iOS hiện hành: [MOBILE_BUILD.md](MOBILE_BUILD.md). Các số phiên bản Xcode và kết quả ở tài liệu này ghi lại phiên triển khai trước; xem mục cập nhật ngày 13/12/2026 trong [trạng thái triển khai](IMPLEMENTATION_STATUS.md) cho máy và artifact hiện tại. macOS dùng nguyên `build/toolchain/Godot.app`, marker `_sc_` đặt cạnh app.
+
 ## Toolchain
 
 - Đã kiểm tra với Godot **4.6.stable.official.89cea1439** và Xcode **27.2 (27B52)**.

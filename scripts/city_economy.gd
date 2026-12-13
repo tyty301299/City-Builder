@@ -111,7 +111,8 @@ func step(map: DataMap) -> bool:
 	map.cycle_seconds += 1
 	if map.cycle_seconds >= 10:
 		map.cycle_seconds = 0
-		map.cash = clampi(map.cash + revenue(map.population) - upkeep, 0, 2000000000)
+		if not map.is_creative():
+			map.cash = clampi(map.cash + revenue(map.population) - upkeep, 0, 2000000000)
 		return true
 	return false
 

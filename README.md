@@ -1,24 +1,33 @@
 # City-Builder
 
-Game xây dựng thành phố 3D phát triển từ bộ kit của Kenney, dùng Godot **4.6 stable**. Hướng phát hành đầu tiên: iOS.
+Game xây dựng thành phố 3D phát triển từ bộ kit của Kenney, dùng Godot **4.6 stable**, hỗ trợ build **Android và iOS**.
 
 Định hướng đang triển khai: [kịch bản game — Từ con đường nhỏ](docs/GAME_SCENARIO.md), dựa trên [so sánh 7 game và plan tổng hợp](docs/GAME_RESEARCH_AND_MASTER_PLAN.md). Bản 0.4.0 đã có chiến dịch, gợi ý xây, model dịch vụ riêng và cư dân minh họa; xem [phạm vi bản trải nghiệm](docs/LIVING_CITY_IMPLEMENTATION.md).
+
+Khảo sát mới ngày 13/12/2026: [bảng so sánh chức năng 7 game mobile và roadmap cải thiện](docs/MOBILE_GAME_COMPARISON_AND_ROADMAP.md), gồm công cụ xây/sửa, chế độ tự do, ưu tiên tính năng và điều kiện chơi thử. Đây là đề xuất để chốt hướng, chưa thay đổi gameplay.
+
+Đang triển khai lần lượt: **0.4.4 — [bước 4: nâng cấp nhà và mở đất](docs/DEVELOPMENT_STAGE_D.md)**, sau [Sandbox/ô lưu riêng](docs/SANDBOX_STAGE_C.md), [công cụ kéo đường/di chuyển](docs/BUILD_TOOLS_STAGE_B.md) và [giao diện/camera](docs/UI_STAGE_A.md). Nhà A → D nâng cấp ngay tại chỗ; chiến dịch mới mở đất 16 → 24 → 32 ô mỗi cạnh. Save cũ giữ đủ đất, Xây tự do miễn phí và mở toàn bộ. Trạng thái kiểm chứng mobile xem trong báo cáo triển khai.
 
 Đã triển khai tiến trình 3 chương/12 mục tiêu, lời nhắn cư dân, kết chương, công viên có vùng tác dụng, thương mại theo nhu cầu và thời gian khôi phục khi thiếu dịch vụ. Xem [luật và hành trình đã triển khai](docs/CAMPAIGN_IMPLEMENTATION.md). Nền tảng gồm xây/bán công trình, camera cảm ứng, dân số, đường kết nối, điện/nước và thuế/chi phí. Đây là prototype; trạng thái build và phần chưa nghiệm thu được ghi rõ trong [báo cáo triển khai](docs/IMPLEMENTATION_STATUS.md).
 
 ## Chạy thử
 
+Source hiện hành là 0.4.4; mở `project.godot` bằng Godot và bấm F5. Các gói Mac `.app` đóng sẵn dưới đây là mốc 0.4.0.
+
 Bản trải nghiệm mới cho Mac: `build/macos/CityBuilderLivingPreview.app`. Bản kịch bản trước vẫn ở `build/macos/CityBuilderStoryPreview.app`. Bản V2 trước đó vẫn nằm ở `build/macos/CityBuilderPreviewV2.app`. Xem [phân tích UI/UX](docs/GAME_UX_REVIEW.md). Bản Mac phục vụ xem thử; đích phát hành chính vẫn là iOS. Nếu double-click app không mở, chạy [file mở bằng Terminal](scripts/run_preview.command); bản xem thử này lưu riêng trong `build/preview-data/`.
 
-Mở `project.godot` bằng Godot 4.6 rồi bấm F5. Chọn **Thành phố mới** để chơi theo mục tiêu, hoặc **Khám phá thành phố mẫu** để xem bố cục có sẵn.
+Mở `project.godot` bằng Godot 4.6 rồi bấm F5. Trong menu chọn **Chiến dịch**, **Xây tự do** hoặc **Bản mẫu**, rồi bấm **Tạo** hoặc **Mở bản lưu**. Xây tự do mở sẵn toàn bộ công trình và không dùng tiền; nhà vẫn cần đường, điện và nước để đón cư dân.
 
-1. Kéo dài đường vào hiện có; chọn một loại công trình ở thanh dưới.
+1. Vào **Xây dựng → Đường sá → Kéo đường**, kéo từ ô đầu đến ô cuối, xem tổng giá rồi bấm **Xây**. **Đổi góc** đổi hướng rẽ; **Hủy** giữ nguyên bản đồ.
 2. Chạm/click một ô đất để xem trước, dùng **Xoay**, rồi **Xây** để xác nhận.
 3. Đặt nhà cạnh đường đã nối; đặt trạm điện và trạm nước cạnh đường để đón cư dân.
 4. Theo mục tiêu từng chương: đón cư dân, xây công viên gần nhà, theo dõi thu/chi qua 3 kỳ, rồi mở cửa hàng và phát triển thị trấn.
 5. Bấm **Bán** rồi chọn công trình; xem tác động trước khi xác nhận để hoàn 50% giá xây. Khi thiếu dịch vụ, có 20 giây mô phỏng để khôi phục trước khi dân bắt đầu rời đi.
 6. Chạm mục tiêu bên trái để xem sẵn công trình và vị trí gợi ý; có thể chọn ô khác, xoay hoặc hủy. Chỉ trừ tiền khi bấm **Xây**.
 7. Lời nhắn ở các mốc sẽ tạm dừng game. Chọn tiếp tục hoặc lưu/tạm dừng; tiến trình và lời nhắn đã xem được giữ khi mở lại. Menu có tùy chọn **Giảm chuyển động**.
+8. Chạm công trình → **Di chuyển** → chọn ô trống, xoay nếu cần rồi **Chuyển · $0**. Công trình gốc chỉ chuyển sau xác nhận; đường vào trung tâm được giữ lại.
+9. Chạm nhà → **Nâng cấp** → xem mẫu/chỗ ở/phí vận hành mới rồi xác nhận. Trong Chiến dịch trả chênh lệch giá và cần mốc dân số; Xây tự do miễn phí.
+10. Bấm **Đất** để xem khu hiện tại và vòng đất sắp mở. Chiến dịch mới bắt đầu 16 × 16; mở 24 × 24 từ 50 cư dân/$1.200, rồi 32 × 32 từ 100 cư dân/$2.400. Save cũ và Xây tự do có sẵn toàn bộ đất.
 
 Điện, nước và cửa hàng đã có model riêng. Cư dân minh họa đi trên đường đã nối khi thành phố có người ở; dấu báo trên công trình chỉ rõ thiếu đường/điện/nước/công suất. Đường trung tâm có nhãn **Đường vào** là điểm nối của thành phố.
 
@@ -26,15 +35,22 @@ Mở `project.godot` bằng Godot 4.6 rồi bấm F5. Chọn **Thành phố mớ
 
 | Thao tác | Hành vi |
 |---|---|
-| Kéo một ngón / kéo chuột trái trên bản đồ | Di chuyển camera |
-| Chụm hai ngón / con lăn chuột | Zoom |
+| Kéo một ngón / kéo chuột trái trên bản đồ | Di chuyển camera; trong Kéo đường thì vẽ tuyến xem trước |
+| Hai ngón / con lăn chuột | Hai ngón kéo camera và thu/phóng; con lăn zoom |
 | Chạm/click ngắn trên bản đồ | Chọn ô hoặc xem thông tin |
 | Thanh công trình | Chọn loại và xem giá |
+| Xây dựng | Mở danh mục công trình theo nhóm |
+| Ngắm phố / Hiện giao diện | Ẩn/hiện HUD và nhãn để ngắm thành phố |
+| Chạm thanh chỉ số trên cùng | Xem thu/chi, công suất và hướng dẫn |
 | Nút Xây / Bán | Xác nhận thao tác, kiểm tra lại tiền và ô đất |
 | Nút Xoay | Xoay công trình 90 độ |
+| Nút Đổi góc trong Kéo đường | Đổi thứ tự hai đoạn vuông góc |
+| Di chuyển trong bảng thông tin công trình | Chọn đích mới, xác nhận hoặc hủy; miễn phí |
+| Nâng cấp trong bảng thông tin nhà | Xem mẫu kế tiếp tại ô cũ rồi xác nhận hoặc hủy |
+| Đất bên phải | Xem phạm vi đất và xác nhận mua phần mở rộng |
 | Nút Hủy | Quay về chế độ xem |
-| Nút Xoay góc / Về tâm | Điều khiển góc nhìn |
-| WASD / F | Di chuyển / đưa camera về tâm trên desktop |
+| Nút xoay / nút tâm | Xoay góc nhìn / lấy toàn thành phố vào khung hình |
+| WASD / F | Di chuyển / lấy toàn thành phố vào khung hình trên desktop |
 | Q / E | Đổi loại công trình |
 | Chuột phải / Enter / Esc | Xoay / xác nhận / hủy |
 | Delete | Chuyển sang công cụ bán |
@@ -44,18 +60,23 @@ Kéo camera và pinch không tự xây công trình. Mọi thao tác mua/bán đ
 
 ## Lưu tiến trình
 
-Save mới: `user://city-v1.json`, có bản dự phòng `.bak`. Tự lưu sau chỉnh sửa xây dựng, định kỳ và khi app chuyển nền; có nút **Lưu** chủ động. Menu/chuyển nền tạm dừng mô phỏng; bản đầu không tích lũy thu nhập khi tắt game.
+Ba ô riêng: `user://city-v1.json` (Chiến dịch, giữ tên cũ), `city-sandbox-v1.json` (Xây tự do), `city-showcase-v1.json` (Bản mẫu); mỗi ô có `.bak`. Schema 4 lưu chế độ và cấp đất. Schema 1/2 đọc như Chiến dịch; schema 1/2/3 giữ toàn bộ đất 32 × 32 và chuyển sang schema 4 khi lưu. Chuyển chế độ lưu thay đổi hiện tại trước; chọn tab chưa ghi file. Tự lưu sau chỉnh sửa, định kỳ và khi xuống nền; có nút **Lưu hiện tại**. Menu/nền app hủy preview chưa xác nhận và tạm dừng mô phỏng; không tích lũy lúc tắt.
 
 File `map.res` của kit cũ không bị ghi đè và không tự chuyển đổi. Bản đồ mẫu trong project vẫn dùng được.
 
-## Kiểm tra và xuất iOS
+## Build Android và iOS
 
 ```sh
 python3 scripts/build.py doctor
 python3 scripts/build.py check
+python3 scripts/build.py export-android
+python3 scripts/build.py export-ios --unsigned
+python3 scripts/build.py compile-ios --sdk iphoneos
 ```
 
-Xem [hướng dẫn setup/build iOS](docs/IOS_BUILD.md), [kế hoạch phát triển](GAME_DEVELOPMENT_PLAN.md) và [trạng thái nghiệm thu](docs/IMPLEMENTATION_STATUS.md). `build/` chứa toolchain và artifact cục bộ, không đưa vào Git.
+APK cài thử: `build/android/CityBuilder-debug.apk`. Project iOS: `build/ios/CityBuilder.xcodeproj`; cần chọn Apple Team và bundle ID thật trong Xcode trước khi ký/cài iPhone.
+
+Xem [hướng dẫn setup/build hai nền tảng](docs/MOBILE_BUILD.md), [chi tiết iOS](docs/IOS_BUILD.md), [kế hoạch phát triển](GAME_DEVELOPMENT_PLAN.md) và [trạng thái nghiệm thu](docs/IMPLEMENTATION_STATUS.md). `build/` chứa toolchain và artifact cục bộ, không đưa vào Git.
 
 ## Thêm công trình
 

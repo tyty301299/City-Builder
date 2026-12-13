@@ -12,3 +12,4 @@ capacity = 50
 upkeep = 3
 income = 0
 unlock_population = 100
+upgrade_id = "building-small-d"

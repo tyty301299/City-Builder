@@ -12,6 +12,8 @@ func _ready() -> void:
 	builder.save_path = directory.path_join("city.json")
 	add_child(game)
 	await get_tree().process_frame
+	check(game.get_node("MenuShowcase").get_used_cells().size() > 0 and builder.gridmap.get_used_cells().is_empty(), "menu city is a separate visual backdrop, not the player's map")
+	check(not builder._dirty and is_zero_approx(builder._save_debounce.time_left), "menu backdrop never schedules a player save")
 	await _layout(game.get_node("CanvasLayer"))
 	_ux_flow(game)
 	var preview_id: int = builder.selector_container.get_child(0).get_instance_id()
@@ -52,6 +54,7 @@ func _ready() -> void:
 	_invalid_saves(encoded, builder.structures)
 	_economy(builder.structures)
 	_guided_campaign(builder.structures)
+	_guided_campaign(builder.structures, 0)
 	await _living_city(builder)
 	builder.map.cash = 9000
 	check(builder.save_city(true) == OK, "second save succeeds")
@@ -79,6 +82,11 @@ func _ready() -> void:
 	check(not builder.simulation_enabled and not builder.input_enabled, "background pauses simulation and input")
 	game._notification(NOTIFICATION_APPLICATION_RESUMED)
 	check(builder.simulation_enabled and builder.input_enabled, "foreground restores active game without offline accrual")
+	game._notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	check(game._menu_open and not builder.simulation_enabled and not builder.input_enabled, "Android Back opens menu and pauses the city")
+	game._notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	check(game._menu_open and not builder.simulation_enabled, "Android Back in the menu keeps the city paused")
+	game._start()
 	builder.simulation_enabled = false
 	# Failures to write must not pretend to succeed or mutate the city.
 	var blocked_path: String = directory.path_join("not-a-directory")
@@ -87,12 +95,15 @@ func _ready() -> void:
 	blocker.close()
 	check(SaveStore.write(blocked_path.path_join("city.json"), builder.snapshot(), builder.structures) != OK, "write failure is reported")
 	await _scenario_flow(game)
+	await _build_tools(game)
 	builder.load_sample()
 	check(not builder.gridmap.get_used_cells().is_empty(), "bundled sample fits plot and loads")
 	builder._dirty = false
 	game.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
+	await SandboxChecks.new().run(self)
+	await DevelopmentChecks.new().run(self)
 	print("CITY CHECKS: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
@@ -110,6 +121,202 @@ func _invalid_saves(encoded: Dictionary, catalog: Array[Structure]) -> void:
 	duplicate["cells"].append(duplicate["cells"][0].duplicate())
 	check(SaveStore.decode(duplicate, catalog) == null, "duplicate cells rejected")
 	check(SaveStore.decode(null, catalog) == null, "invalid JSON rejected")
+
+
+func _build_tools(game: Node3D) -> void:
+	var builder: Node3D = game.builder
+	var view: Node3D = game.view
+	var hud: CanvasLayer = game.hud
+	var state := DataMap.new()
+	for objective: Dictionary in CityScenario.CAMPAIGN.objectives:
+		state.completed_objectives.append(str(objective.id))
+	for story: Dictionary in CityScenario.CAMPAIGN.stories:
+		state.seen_stories.append(str(story.id))
+	state.peak_population = 500
+	builder._apply_map(state)
+	game._start()
+	builder.simulation_enabled = false
+	var path: Array[Vector2i] = CityBuildTools.road_path(Vector2i(-16, -16), Vector2i(15, 15))
+	check(path.size() == 63 and path[31] == Vector2i(15, -16), "road route covers plot diagonally with bounded orthogonal segments")
+	check(CityBuildTools.road_path(Vector2i(-16, -16), Vector2i(15, 15), false)[31] == Vector2i(-16, 15), "alternate bend changes route without diagonal gaps")
+	check(CityBuildTools.road_path(Vector2i.ZERO, Vector2i(1000000, 2)).is_empty(), "far outside route is rejected before allocation")
+	for mask: int in range(16):
+		var topology := DataMap.new()
+		for direction: int in range(4):
+			if mask & (1 << direction):
+				_add_cell(topology, CityBuildTools.DIRECTIONS[direction], 0)
+		var center_path: Array[Vector2i] = [Vector2i.ZERO]
+		var topology_plan: Dictionary = CityBuildTools.road_plan(topology, builder.structures, center_path)
+		var actual: int = -1
+		for update: Dictionary in topology_plan.updates:
+			if update.cell == Vector2i.ZERO:
+				var shape: String = builder.structures[int(update.item)].resource_path.get_file().get_basename()
+				var base_mask: int = CityBuildTools.ROAD_SHAPES[shape]
+				var basis := Basis(Vector3.UP, float(update.turn) * PI / 2)
+				actual = 0
+				for i: int in range(4):
+					if base_mask & (1 << i):
+						var vector := Vector3(CityBuildTools.DIRECTIONS[i].x, 0, CityBuildTools.DIRECTIONS[i].y)
+						vector = basis * vector
+						actual |= 1 << CityBuildTools.DIRECTIONS.find(Vector2i(roundi(vector.x), roundi(vector.z)))
+		var wanted: int = 10 if mask in [0, 2, 8] else (5 if mask in [1, 4] else mask)
+		check(actual == wanted, "road mesh and world rotation match neighbor mask %d" % mask)
+	hud.open_category(0)
+	check(hud._draw_road.visible, "road category exposes an explicit draw tool")
+	hud._draw_road.pressed.emit()
+	check(builder.mode == builder.Mode.ROAD and view.road_drawing and not hud._rotate.disabled, "road tool routes single-pointer input to drawing")
+	var before: Dictionary = SaveStore.encode(builder.snapshot(), builder.structures)
+	builder.preview_road(Vector2i.ZERO, Vector2i(3, 2))
+	check(builder.road_plan().new_cells.size() == 6 and builder.road_plan().cost == 150 and hud._confirm.text == "Xây · $150", "road preview counts the whole route and shows one total price")
+	check(SaveStore.encode(builder.snapshot(), builder.structures) == before and not builder._dirty, "preview does not mutate the map, money, campaign or save scheduling")
+	await _tool_layout(hud, "road")
+	builder.confirm_selection()
+	check(builder.gridmap.get_used_cells().size() == 6 and builder.map.cash == 9850, "road confirmation commits all six tiles and charges once")
+	var corner: Vector3i = Vector3i(3, 0, 0)
+	check(builder.structures[builder.gridmap.get_cell_item(corner)].resource_path.ends_with("road-corner.tres"), "road bend uses the corner mesh")
+	var corner_basis: Basis = builder.gridmap.get_basis_with_orthogonal_index(builder.gridmap.get_cell_item_orientation(corner))
+	check((corner_basis * Vector3.LEFT).is_equal_approx(Vector3.LEFT) and (corner_basis * Vector3.BACK).is_equal_approx(Vector3.BACK), "corner model matches its west and south neighbors")
+	builder.confirm_selection()
+	check(builder.map.cash == 9850 and builder.gridmap.get_used_cells().size() == 6, "double confirm cannot repeat the road transaction")
+	builder.preview_road(Vector2i(2, -2), Vector2i(2, 2))
+	check(builder.road_plan().cost == 100 and builder.road_plan().new_cells.size() == 4, "crossing an existing road charges only new cells")
+	builder.confirm_selection()
+	check(builder.gridmap.get_cell_item(Vector3i(2, 0, 0)) == 4 and builder.map.cash == 9750, "crossing joins the existing road as a four-way intersection")
+	# Obstructions and affordability reject the entire edit, never a prefix.
+	builder.gridmap.set_cell_item(Vector3i(5, 0, 0), 7)
+	builder._rebuild_economy()
+	before = SaveStore.encode(builder.snapshot(), builder.structures)
+	builder.preview_road(Vector2i(4, 0), Vector2i(7, 0))
+	check(not builder.selection_error().is_empty() and hud._confirm.disabled, "obstructed route disables the transaction")
+	check(builder.road_plan().new_cells.size() == 3 and builder.road_plan().cost == 75, "blocked preview still reports all empty cells and their full cost")
+	builder.confirm_selection()
+	check(SaveStore.encode(builder.snapshot(), builder.structures) == before, "blocked road never builds its unblocked prefix or spends money")
+	builder.map.cash = 24
+	builder.preview_road(Vector2i(10, 10), Vector2i(12, 10))
+	builder.confirm_selection()
+	check(builder.map.cash == 24 and builder.gridmap.get_cell_item(Vector3i(10, 0, 10)) == -1, "insufficient funds reject the entire road")
+	builder.map.cash = 9750
+	builder.preview_road(Vector2i(15, 0), Vector2i(16, 0))
+	check(builder.selection_error().contains("ngoài"), "outside endpoint stays invalid rather than silently shortening the route")
+	builder.cancel_selection()
+	check(builder.road_cells.is_empty() and builder._road_ghosts.all(func(ghost: MeshInstance3D) -> bool: return not ghost.visible), "cancel clears all road ghosts without editing the city")
+	# Existing lightpost roads retain their price/model when a route touches them.
+	var styled := DataMap.new()
+	_add_cell(styled, Vector2i.ZERO, 1)
+	var styled_plan: Dictionary = CityBuildTools.road_plan(styled, builder.structures, CityBuildTools.road_path(Vector2i.ZERO, Vector2i(0, 1)))
+	check(styled_plan.cost == 25 and styled_plan.updates.all(func(update: Dictionary) -> bool: return update.cell != Vector2i.ZERO), "automatic joining preserves existing decorative road value")
+	# Moving holds the original until a valid explicit confirmation.
+	builder.selected_cell = Vector3i(5, 0, 0)
+	builder.has_selection = true
+	builder._update_selector()
+	builder.selection_changed.emit()
+	check(hud._move.visible, "inspecting a structure exposes move")
+	var visibility_changes: Array[int] = [0]
+	var count_visibility: Callable = func() -> void: visibility_changes[0] += 1
+	hud._move.visibility_changed.connect(count_visibility)
+	hud._context.visibility_changed.connect(count_visibility)
+	game._refresh()
+	game._refresh()
+	check(visibility_changes[0] == 0 and hud._move.visible, "economy refresh preserves inspection controls without canceling an in-flight button press")
+	hud._move.visibility_changed.disconnect(count_visibility)
+	hud._context.visibility_changed.disconnect(count_visibility)
+	builder.gridmap.set_cell_item(builder.selected_cell, 7, builder.gridmap.get_orthogonal_index_from_basis(Basis(Vector3.UP, PI / 2)))
+	var original_orientation: int = builder.gridmap.get_cell_item_orientation(builder.selected_cell)
+	hud._move.pressed.emit()
+	check(builder.mode == builder.Mode.MOVE and not builder.has_selection and builder.gridmap.get_cell_item(Vector3i(5, 0, 0)) == 7, "starting move keeps the original structure on the map")
+	builder.selected_cell = Vector3i(2, 0, 0)
+	builder.has_selection = true
+	builder.confirm_selection()
+	check(builder.gridmap.get_cell_item(Vector3i(5, 0, 0)) == 7 and builder.gridmap.get_cell_item(Vector3i(2, 0, 0)) == 4, "occupied move target preserves both structures")
+	builder.selected_cell = Vector3i(16, 0, 0)
+	builder.confirm_selection()
+	check(builder.gridmap.get_cell_item(Vector3i(5, 0, 0)) == 7, "outside move target leaves source intact")
+	builder.selected_cell = Vector3i(6, 0, 0)
+	check(builder.selection_error().is_empty(), "free move accepts an empty cell without charging construction price")
+	var unchanged: Dictionary = SaveStore.encode(builder.snapshot(), builder.structures)
+	check(builder.placement_advice().begins_with("Miễn phí") and unchanged == SaveStore.encode(builder.snapshot(), builder.structures), "projecting move services is informative without altering the live city")
+	builder.selection_changed.emit()
+	await _tool_layout(hud, "move")
+	check(builder.save_city(true) == OK, "save during move succeeds using committed map")
+	var pending_save: DataMap = SaveStore.read_file(builder.save_path, builder.structures)
+	check(pending_save.structures.any(func(cell: DataStructure) -> bool: return cell.position == Vector2i(5, 0)) and not pending_save.structures.any(func(cell: DataStructure) -> bool: return cell.position == Vector2i(6, 0)), "autosave during preview stores original rather than moving or duplicating it")
+	builder.rotate_selection()
+	check(builder.gridmap.get_cell_item_orientation(Vector3i(5, 0, 0)) == original_orientation, "rotating the move preview leaves source rotation untouched")
+	builder.cancel_selection()
+	check(builder.gridmap.get_cell_item(Vector3i(5, 0, 0)) == 7 and builder.map.cash == 9750 and builder.gridmap.get_cell_item_orientation(Vector3i(5, 0, 0)) == original_orientation, "move cancellation preserves source, rotation and money")
+	builder.select_structure(7)
+	check(not builder._move_preview and not builder.selector_container.get_child(0) is MeshInstance3D, "building the same item after a canceled move restores the normal model preview")
+	builder.cancel_selection()
+	builder.selected_cell = Vector3i(5, 0, 0)
+	builder.has_selection = true
+	builder.begin_move()
+	builder.selected_cell = Vector3i(6, 0, 0)
+	builder.has_selection = true
+	builder.confirm_selection()
+	check(builder.gridmap.get_cell_item(Vector3i(5, 0, 0)) == -1 and builder.gridmap.get_cell_item(Vector3i(6, 0, 0)) == 7 and builder.map.cash == 9750, "valid move transfers one structure without selling or charging")
+	check(builder.gridmap.get_cell_item_orientation(Vector3i(6, 0, 0)) == original_orientation, "move keeps source rotation unless explicitly rotated")
+	builder.confirm_selection()
+	check(builder.gridmap.get_used_cells().size() == 11 and builder.map.cash == 9750, "double confirm after move cannot duplicate or charge")
+	check(builder.save_city(true) == OK and builder.load_city() and builder.gridmap.get_cell_item(Vector3i(6, 0, 0)) == 7 and builder.gridmap.get_cell_item(Vector3i(5, 0, 0)) == -1, "committed move survives save and reload")
+	builder.gridmap.set_cell_item(Vector3i.ZERO, 4)
+	builder.selected_cell = Vector3i.ZERO
+	builder.has_selection = true
+	builder.begin_move()
+	check(builder.mode == builder.Mode.VIEW and builder.gridmap.get_cell_item(Vector3i.ZERO) >= 0, "central entrance cannot be moved even after road reshaping")
+	builder.set_mode(builder.Mode.DEMOLISH)
+	check(not builder.selection_error().is_empty(), "central entrance remains protected from sale after auto joining")
+	builder.cancel_selection()
+	# Interruptions and gesture ownership cannot commit an edit.
+	builder.begin_road()
+	view._press_pointer(0, Vector2(640, 340))
+	check(builder._road_started and view._drawing_pointer == 0, "world press starts a road preview")
+	var camera_before: Vector3 = view.camera_position
+	view._drag_pointer(0, Vector2(680, 340))
+	check(view.camera_position == camera_before, "drawing a road never pans the camera with the same finger")
+	view._press_pointer(1, Vector2(800, 340))
+	check(not builder._road_started and view._drawing_pointer == -2, "adding a second finger cancels drawing before pinch or pan")
+	view._drag_pointer(1, Vector2(840, 350))
+	check(view.camera_position != camera_before, "two-finger movement pans the camera while road tool is active")
+	view._release_pointer(1, Vector2(840, 350))
+	view._release_pointer(0, Vector2(680, 340))
+	check(not builder._road_started, "pinch releases cannot become road taps")
+	view._press_pointer(0, Vector2(640, 340))
+	view._discard_pointer(0)
+	check(not builder._road_started and view.gesture.points.is_empty(), "release consumed by UI cancels the active road stroke")
+	view._press_pointer(0, Vector2(640, 340))
+	view._drag_pointer(0, Vector2(680, 340))
+	view._release_pointer(0, Vector2(680, 340))
+	view._discard_pointer(0)
+	check(builder._road_started and view.gesture.points.is_empty() and builder.map.cash == 9750, "normal road release keeps the preview for explicit confirmation without spending")
+	builder.preview_road(Vector2i(10, 10), Vector2i(12, 10))
+	before = SaveStore.encode(builder.snapshot(), builder.structures)
+	game._notification(NOTIFICATION_APPLICATION_PAUSED)
+	check(builder.mode == builder.Mode.VIEW and builder.road_cells.is_empty() and SaveStore.encode(builder.snapshot(), builder.structures) == before, "background cancels road preview without committing it")
+	game._notification(NOTIFICATION_APPLICATION_RESUMED)
+	builder.simulation_enabled = false
+	builder.selected_cell = Vector3i(6, 0, 0)
+	builder.has_selection = true
+	builder.begin_move()
+	builder.selected_cell = Vector3i(8, 0, 0)
+	builder.has_selection = true
+	builder.gridmap.set_cell_item(Vector3i(6, 0, 0), 8)
+	builder.confirm_selection()
+	check(builder.gridmap.get_cell_item(Vector3i(6, 0, 0)) == 8 and builder.gridmap.get_cell_item(Vector3i(8, 0, 0)) == -1, "source changed during move is rejected without replacing another structure")
+	builder.gridmap.set_cell_item(Vector3i(6, 0, 0), 7, original_orientation)
+	game._open_menu()
+	check(builder.mode == builder.Mode.VIEW and builder.gridmap.get_cell_item(Vector3i(6, 0, 0)) == 7 and builder.gridmap.get_cell_item(Vector3i(8, 0, 0)) == -1, "opening menu cancels unconfirmed move and keeps the original")
+	await get_tree().process_frame
+
+
+func _tool_layout(hud: CanvasLayer, tool: String) -> void:
+	var previous_size: Vector2i = get_tree().root.size
+	for size: Vector2i in [Vector2i(667, 375), Vector2i(844, 390), Vector2i(1280, 720)]:
+		get_tree().root.size = size
+		await get_tree().process_frame
+		await get_tree().process_frame
+		check(hud.get_viewport().get_visible_rect().encloses(hud._context.get_global_rect()) and hud._context.get_global_rect().encloses(hud._confirm.get_global_rect()), "%s controls and confirmation fit landscape %s" % [tool, size])
+	get_tree().root.size = previous_size
+	await get_tree().process_frame
 
 
 func _gestures() -> void:
@@ -132,6 +339,7 @@ func _gestures() -> void:
 
 
 func _camera_timing(view: Node3D) -> void:
+	var processing: bool = view.is_processing()
 	view.set_process(false)
 	view.input_enabled = true
 	view.camera_position = Vector3.ZERO
@@ -144,6 +352,13 @@ func _camera_timing(view: Node3D) -> void:
 		view._process(1.0 / 120.0)
 	Input.action_release("camera_right")
 	check(at_30.distance_to(view.camera_position) < 0.001, "camera travels the same distance at 30 and 120 FPS")
+	view._apply_gesture({"from": Vector2(640, 360), "to": Vector2(100000, 360)})
+	check(absf(view.camera_position.x) <= view.PAN_LIMIT and absf(view.camera_position.z) <= view.PAN_LIMIT, "touch dragging stays within the same world bounds as keyboard movement")
+	var frame: Array[Vector3i] = [Vector3i(-16, 0, -16), Vector3i(15, 0, 15)]
+	view.frame_cells(frame, true)
+	var viewport: Rect2 = view.get_viewport().get_visible_rect()
+	check(frame.all(func(cell: Vector3i) -> bool: return viewport.has_point(view.camera.unproject_position(Vector3(cell)))), "frame city includes opposite edges of the plot")
+	view.set_process(processing)
 
 
 func _economy(catalog: Array[Structure]) -> void:
@@ -279,7 +494,7 @@ func _migrate_saves(catalog: Array[Structure]) -> void:
 		legacy["cash"] = 1234
 		var migrated: DataMap = SaveStore.decode(legacy, catalog)
 		check(migrated != null and migrated.cash == 1234 and migrated.completed_objectives.size() == [0, 1, 2, 4, 5, 6, 9, 12][step], "v1 milestone %d migrates without paying duplicate rewards" % step)
-		check(migrated != null and SaveStore.decode(SaveStore.encode(migrated, catalog), catalog) != null, "migrated milestone %d round-trips in v2" % step)
+		check(migrated != null and SaveStore.decode(SaveStore.encode(migrated, catalog), catalog) != null, "migrated milestone %d round-trips in the current schema" % step)
 	var malformed: Dictionary = original.duplicate(true)
 	malformed["schema_version"] = 1
 	malformed["quest_step"] = 8
@@ -312,7 +527,13 @@ func _layout(hud: CanvasLayer) -> void:
 		var camera: Control = safe.get_node("CameraControls")
 		var mission: Control = safe.get_node("Mission")
 		check(viewport.encloses(camera.get_global_rect()) and viewport.encloses(mission.get_global_rect()), "camera and mission stay inside viewport %s" % size)
-		check(mission.get_global_rect().encloses(hud._budget_status.get_global_rect()), "mission content fits its card %s" % size)
+		check(mission.get_global_rect().encloses(hud._mission_progress.get_global_rect()), "compact mission content fits its card %s" % size)
+		check(mission.size.y <= 140.0, "mission leaves the map clear instead of a large side panel %s" % size)
+		var covered: float = mission.size.x * mission.size.y + camera.size.x * camera.size.y + hud._dock_panel.size.x * hud._dock_panel.size.y
+		for child: Control in top.get_children():
+			if child is Button:
+				covered += child.size.x * child.size.y
+		check(covered < viewport.get_area() * 0.3, "exploration HUD leaves at least seventy percent of map area uncovered %s" % size)
 		check(viewport.encloses(hud._menu_card.get_global_rect()), "menu card fits landscape viewport %s" % size)
 		check(top.get_global_rect().end.y <= mission.get_global_rect().position.y, "header does not overlap mission %s" % size)
 	window.size = previous_size
@@ -332,15 +553,29 @@ func _ux_flow(game: Node3D) -> void:
 	game._action("story_continue")
 	check(not game._story_open and builder.simulation_enabled and builder.map.seen_stories.has("welcome"), "acknowledging story commits seen state and resumes play")
 	var initial_cash: int = builder.map.cash
+	hud.set_scenic(true)
+	check(hud._scenic_exit.visible and not hud._safe.get_node("Top").visible and not hud._safe.get_node("Bottom").visible and not hud._mission_button.visible, "scenic view hides panels and keeps an explicit way back")
+	check(builder.simulation_enabled and builder.map.cash == initial_cash, "scenic view changes presentation without stopping or buying anything")
+	check(not builder.life._markers.visible and not game.get_node("CityEntrance").visible, "scenic view hides floating service labels along with the HUD")
+	hud._scenic_exit.pressed.emit()
+	check(not hud._scenic and hud._safe.get_node("Top").visible and hud._mission_button.visible, "leaving scenic view restores exploration controls")
+	check(builder.life._markers.visible and game.get_node("CityEntrance").visible, "leaving scenic view restores map warnings")
+	hud._safe.get_node("Top/CityStats").pressed.emit()
+	check(hud._metrics_panel.visible and not hud._mission_button.visible, "opening city details replaces the mission card instead of covering it")
+	hud._hide_details()
+	check(hud._mission_button.visible and not game.get_node("Ground").visible, "closing details returns to a clear exploration view without a build grid")
 	hud.open_category(3)
 	var visible_cards: int = 0
 	for button: Button in hud._buttons:
 		if button.visible:
 			visible_cards += 1
 	check(visible_cards == 2 and hud._buttons[15].visible and hud._buttons[16].visible, "service category shows only electricity and water")
+	check(not hud._dock_panel.visible and not hud._mission_button.visible, "catalog uses one toolbar and hides competing mission guidance")
 	hud._choose_structure(15)
 	check(builder.index == 15 and builder.mode == builder.Mode.BUILD, "choosing a card selects the real building")
+	check(game.get_node("Ground").visible, "build mode reveals the plot grid for precise placement")
 	check(not hud._catalog_panel.visible and hud._context.visible, "choosing a building frees map space and shows confirmation")
+	check(not hud._dock_panel.visible and not hud._mission_button.visible, "placement keeps only its contextual actions on the map")
 	check(hud._confirm.disabled, "build stays disabled until a map position is selected")
 	game._action("cancel")
 	check(builder.mode == builder.Mode.VIEW and not builder.has_selection and not hud._context.visible, "cancel fully returns to map exploration")
@@ -389,7 +624,7 @@ func _scenario_flow(game: Node3D) -> void:
 		hud.update_metrics(preview, builder.economy)
 		await get_tree().process_frame
 		await get_tree().process_frame
-		check(hud._mission_button.get_global_rect().encloses(hud._budget_status.get_global_rect()), "objective copy fits the mission card: %d" % objective_index)
+		check(hud._mission_button.get_global_rect().encloses(hud._mission_progress.get_global_rect()), "objective copy fits the compact mission card: %d" % objective_index)
 	hud.update_metrics(builder.map, builder.economy)
 	for story: Dictionary in CityScenario.CAMPAIGN.stories:
 		hud.show_story(story)
@@ -456,8 +691,9 @@ func _scenario_flow(game: Node3D) -> void:
 	game._open_menu()
 
 
-func _guided_campaign(catalog: Array[Structure]) -> void:
+func _guided_campaign(catalog: Array[Structure], plot_tier: int = 2) -> void:
 	var state := DataMap.new()
+	state.plot_tier = plot_tier
 	for x: int in range(-1, 2):
 		_add_cell(state, Vector2i(x, 0), 0)
 	var economy := CityEconomy.new()
@@ -480,7 +716,7 @@ func _guided_campaign(catalog: Array[Structure]) -> void:
 			var occupied: bool = false
 			for cell: DataStructure in state.structures:
 				occupied = occupied or cell.position == position_value
-			if not BuildRules.placement_error(position_value, occupied, state.cash, catalog[index].price).is_empty() or state.peak_population < catalog[index].unlock_population:
+			if not CityDevelopment.owns(state, position_value) or not BuildRules.placement_error(position_value, occupied, state.cash, catalog[index].price).is_empty() or state.peak_population < catalog[index].unlock_population:
 				valid = false
 				break
 			state.cash -= catalog[index].price
@@ -488,9 +724,11 @@ func _guided_campaign(catalog: Array[Structure]) -> void:
 			builds += 1
 			economy.rebuild(state, catalog)
 		_tick(state, economy)
-	check(valid, "every guided build uses a vacant, affordable, unlocked cell inside the land")
-	check(CityScenario.current(state).is_empty(), "guided route can finish all twelve objectives without a dead end")
-	check(state.cash >= 0 and state.population >= 200 and builds > 10, "guided town supports two hundred residents without overspending")
+	check(valid, "guided builds are vacant, affordable, unlocked and owned at land tier %d" % plot_tier)
+	check(CityScenario.current(state).is_empty(), "guided campaign finishes all twelve objectives at land tier %d" % plot_tier)
+	check(state.cash >= 0 and state.population >= 200 and builds > 10, "guided town reaches two hundred without overspending at land tier %d" % plot_tier)
+	if plot_tier != 2:
+		return
 	for index: int in [11, 15, 16]:
 		var mesh: Mesh = CityMeshBaker.bake(catalog[index].model)
 		check(mesh.get_surface_count() > 5 and mesh.get_aabb().size.y > 0.5, "composite landmark preserves all parts and transforms: %d" % index)

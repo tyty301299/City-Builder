@@ -12,3 +12,4 @@ capacity = 16
 upkeep = 1
 income = 0
 unlock_population = 0
+upgrade_id = "building-small-b"

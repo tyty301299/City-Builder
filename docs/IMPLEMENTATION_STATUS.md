@@ -1,6 +1,74 @@
-# Trạng thái triển khai — 10/12/2026
+# Trạng thái triển khai — cập nhật 13/12/2026
 
 Đây là prototype phát triển từ Kenney Starter Kit, ưu tiên iOS. Chưa phải bản 1.0 đã nghiệm thu hoặc đã phát hành.
+
+## Bước 4 — nâng cấp nhà/mở đất 0.4.4, build 8
+
+- Đã triển khai [nâng cấp tại chỗ và mở đất](DEVELOPMENT_STAGE_D.md). Nhà A → B → C → D thay model, tăng chỗ ở/vận hành, giữ ô và hướng; chỉ thu chênh lệch giá $170/$250/$400 sau xác nhận. Preview báo tác động và kiểm tra lại nguồn, tiền, mốc dân số. Sandbox/Bản mẫu nâng cấp miễn phí, bỏ mốc dân số.
+- Chiến dịch tạo mới bắt đầu 16 × 16; mở 24 × 24 ở mốc 50 cư dân/$1.200 và 32 × 32 ở 100 cư dân/$2.400. Mở đất có preview vòng vàng, xác nhận/hủy và camera xem toàn khu. Xây/di chuyển/kéo đường/gợi ý cùng tuân theo đất sở hữu. Creative mở đủ 32 × 32 từ đầu.
+- Save schema 4 lưu `plot_tier`; schema 1/2/3 giữ toàn bộ đất 32 × 32 để không khóa công trình cũ. Tier sai/thiếu, ô ngoài đất và creative thiếu đất bị từ chối. Preview không ghi vào save; menu/xuống nền hủy thao tác chưa xác nhận. Các ô lưu và backup của mốc C được giữ.
+- **431 passed, 0 failed**. Có kiểm tra giao dịch, migration, gián đoạn, không trừ tiền hai lần, nguồn nâng cấp thay đổi, camera Giảm chuyển động và material không dùng chung. Chiến dịch tự động đi đủ 12 mục tiêu/200 cư dân trên cả 32 × 32 và khu 16 × 16 mà không mở đất, không vượt đất hoặc âm tiền.
+- Đã quan sát 17 trạng thái render thật bằng fixture macOS, save riêng trong `build/evidence/development-stage-d/`: thông tin nhà, nâng cấp khóa/thiếu tiền/hủy/thành công/cấp cuối, đất khóa/thiếu tiền/hủy/mua, xây trên đất mới và Sandbox miễn phí. Đây là ảnh fixture thực, chưa phải chơi thử với người mới.
+- APK 0.4.4/versionCode 8 đã xuất; chữ ký v2/v3 hợp lệ. Bản debug tại `build/android/CityBuilder-debug.apk`, chưa phải gói phát hành store.
+- Xcode báo `BUILD SUCCEEDED` cho Simulator x86_64 và iPhone ARM64 chưa ký. Đã cài/mở 0.4.4 trên iPhone 11 Simulator (PID 35147); phiên bản trong app đúng 0.4.4, PCK trùng payload export, SHA-256 `cd718733fed265f8ce8a3a9e614239ad7a19c4bd9b010486957041cd0274cec5`. Ảnh `build/evidence/development-stage-d/ios-044-launch.png` còn ở splash; chưa dùng kết quả này để xác nhận thao tác nâng cấp/mở đất trên iOS.
+- Đã mở source 0.4.4 bằng Godot Compatibility trên Mac, ô lưu riêng ở `build/preview-development/`; tiêu đề cửa sổ có phiên bản, log `build/reports/development-live-preview.log`. Không ghi vào ô của bản xem thử Sandbox trước. Các gói Mac `.app` cũ vẫn là 0.4.0.
+- Chưa xác nhận thao tác tính năng mới trên mobile. Không thử lại Android Emulator đang có lỗi System UI/Process system ANR đã ghi ở mốc C, không thay đổi AVD gốc. Còn cảm ứng, phiên chơi với người mới, cân bằng giá, FPS và iPhone thật; bản này chưa nghiệm thu toàn bộ mốc D.
+
+## Bước 3 — Sandbox/ô lưu riêng 0.4.3, build 7
+
+- Đã triển khai [Xây tự do và ba ô lưu](SANDBOX_STAGE_C.md). Sandbox và Bản mẫu xây/dỡ/đường miễn phí, mở toàn bộ 17 loại công trình, không trao thưởng/lời nhắn chiến dịch. Dân cư, đường vào, điện/nước và công viên vẫn mô phỏng. Chiến dịch giữ luật tiền và tiến trình cũ.
+- Menu có ba tab, trạng thái bản lưu, Tạo/Mở, tiếp tục/lưu thành phố hiện tại và xác nhận tạo lại đúng ô. Chuyển ô checkpoint nguồn trước; lỗi lưu/mở/tạo giữ thành phố đang chơi. Nhớ chế độ chơi thành công gần nhất và giữ tùy chọn giảm chuyển động.
+- Save schema 3 lưu `play_mode`; đọc schema 1/2 thành Chiến dịch, giữ filename `city-v1.json`, tiền và tiến trình. Sandbox dùng `city-sandbox-v1.json`, Bản mẫu dùng `city-showcase-v1.json`; mỗi ô có backup riêng. File hợp lệ khác chế độ không bị ghi đè.
+- **344 passed, 0 failed**; có 62 kiểm tra riêng cho slot/Sandbox, ngoài các kiểm tra trước. Đã quan sát 13 trạng thái render thật trên macOS tại `build/evidence/sandbox-stage-c/`, gồm khu phố có 20 cư dân, catalog/đường miễn phí, chuyển campaign trả tiền, mở lại Sandbox và xác nhận reset.
+- APK 0.4.3/versionCode 7 xuất và kiểm tra chữ ký thành công, cài được trên Android Emulator API 35. Xcode báo `BUILD SUCCEEDED` cho Simulator x86_64 và iPhone ARM64 chưa ký. Đã cài/mở 0.4.3 trên iPhone 11 Simulator; PCK trong app trùng payload export, SHA-256 `e8008567d5975057dacff29267073480526c8b052ca46c442b48cd31f71f31b5`.
+- **Chưa xác nhận thao tác Sandbox trực tiếp trên mobile trong lượt này.** Android System UI/Process system liên tục báo không phản hồi cả với host GPU và SwiftShader GLES 3.1. Có khung game phía sau hộp thoại, nhưng không coi đó là kiểm chứng tạo/xây/lưu/mở bằng UI. Đã thử khởi động lại System UI, bỏ hướng dẫn toàn màn hình và driver phần mềm trong phiên AVD chỉ đọc; không đổi cấu hình AVD gốc hoặc luật game để che lỗi môi trường.
+- Phiên Android read-only trước đã đóng, nên đã đưa lại hai save chiến dịch từ bản sao workspace vào guest mới trước QA. Kiểm tra cuối xác nhận cả primary/backup nguyên byte, SHA-256 `0537cf69b91c39b32fa9bf5e510288727fee0573dba4f8c3b15b8feeef9a0180`; chưa tạo ô creative hoặc preferences thử nghiệm trên guest. Đã đóng hai phiên Android lỗi. Manifest/bản sao nằm trong `build/evidence/sandbox-stage-c/`.
+- Đã mở source 0.4.3 bằng Godot Compatibility trên Mac, với save riêng ở `build/preview-sandbox/`; log `build/reports/sandbox-live-preview.log`. Chọn Xây tự do → Tạo khu tự do để chơi thử. Các gói Mac `.app` cũ vẫn là mốc 0.4.0.
+- Còn kiểm chứng mobile sau khi môi trường simulator ổn định, phiên chơi 15 phút với người mới và thiết bị thật/FPS. Không đánh dấu toàn bộ điều kiện nghiệm thu mốc C chỉ từ các kiểm tra kỹ thuật này.
+
+## Bước 2 — công cụ xây/sửa 0.4.2, build 6
+
+- Đã triển khai [Kéo đường và Di chuyển](BUILD_TOOLS_STAGE_B.md): tuyến hai đoạn vuông góc có đổi góc, preview/tổng giá, tự ghép đường thường, chỉ tính ô mới và xác nhận nguyên tuyến; di chuyển miễn phí có xoay/xác nhận/hủy và dự báo tác động dịch vụ. Giữ schema save và luật kinh tế.
+- **282 passed, 0 failed**. Bao gồm 16 cấu hình hướng đường, các giao dịch bị chặn/hủy/thiếu tiền, lưu trong preview, nguồn di chuyển thay đổi, gián đoạn và bố cục ba màn hình. Đã sửa lỗi bảng thông tin/nút Di chuyển bị ẩn rồi hiện khi chỉ số cập nhật, làm mất trạng thái bấm trên Android.
+- APK cuối được xuất, kiểm tra chữ ký và cài cập nhật trên Android Emulator API 35. `versionName=0.4.2`, `versionCode=6`. Đã thao tác UI thật: kéo 3 ô mới với giá $75, xác nhận xây; di chuyển nhà, ô bị chiếm hiện đỏ/khóa xác nhận, ô trống hiện xanh và xác nhận thành công.
+- Đọc JSON autosave Android sau di chuyển: đủ 7 ô, một căn nhà đã chuyển từ (1,0) sang (3,0), nguồn trống và hướng giữ nguyên. File chứng cứ: `build/evidence/build-tools/android-road-built.json`, `android-move-committed.json`; ảnh tương ứng cùng thư mục. Hai file save trước thử nghiệm đã được khôi phục và đọc lại trùng từng byte, SHA-256 `0537cf69b91c39b32fa9bf5e510288727fee0573dba4f8c3b15b8feeef9a0180`.
+- Đã quan sát render trên macOS cho catalog đường, preview hợp lệ/thiếu tiền/bị chặn và trạng thái di chuyển. Bộ ảnh nằm trong `build/evidence/build-tools/`; ảnh fixture macOS và ảnh Android được đặt tên riêng.
+- Payload iOS cuối đã xuất và Xcode báo `BUILD SUCCEEDED` cho Simulator x86_64 lẫn iPhone ARM64 chưa ký. Đã cài/mở 0.4.2 trên iPhone 11 Simulator; SHA-256 PCK trong app cài trùng `build/ios/CityBuilder.pck`: `4fcc1f5f0c271c6d60c93f6dae1294bf555dc82c0b55d375c56a110d6c47679e`.
+- Lần chụp mới nhất của gói iOS cuối còn ở splash (`ios-042-final.png`), chưa kiểm tra trực tiếp hai công cụ mới bằng cảm ứng iOS. Giới hạn rasterizer phần mềm của Simulator vẫn như mốc trước. Không suy ra FPS/khả năng chơi trên iPhone thật từ kết quả compile hoặc Android.
+- Còn kiểm tra hai ngón thật, cảm giác thao tác với người mới, hiệu năng và thiết bị thật. Bước tiếp theo trong roadmap là Sandbox/slot riêng và bản chơi 15 phút; chưa ghi nhận các tính năng đó là đã có.
+
+## Bước 1 hoàn tất — giao diện/camera 0.4.1, build 5
+
+- Đã triển khai [giao diện và camera](UI_STAGE_A.md) theo thứ tự trong [roadmap mobile](MOBILE_GAME_COMPARISON_AND_ROADMAP.md): HUD gọn, catalog theo ngữ cảnh, bảng chỉ số chi tiết, chế độ Ngắm phố, tự lấy thành phố vào khung hình và giới hạn kéo cảm ứng. Menu dùng thành phố mẫu làm phông nền riêng, không ghi vào save người chơi.
+- **212 passed, 0 failed**. Giữ nguyên luật kinh tế, chiến dịch và schema save. Đã quan sát chín trạng thái render thật trên macOS Compatibility, ảnh ở `build/evidence/hud-stage-a/`.
+- Đã xuất APK 0.4.1, versionCode 5; chữ ký hợp lệ và cài cập nhật lên Android Emulator API 35. `dumpsys package` xác nhận phiên bản và đã quan sát menu mới có thành phố mẫu: `build/evidence/hud-stage-a/android-current.png`.
+- Trên Android đã bấm mở thành phố mẫu rồi Ngắm phố: HUD, lưới và nhãn 3D được ẩn, nút Hiện giao diện vẫn hiện. Ảnh thật: `build/evidence/hud-stage-a/android-sample.png`, `android-scenic.png`. Chưa chơi hết chiến dịch hoặc kiểm tra mọi thao tác cảm ứng.
+- Đã xuất payload iOS mới, Xcode ghi `BUILD SUCCEEDED` cho Simulator x86_64 và iPhone ARM64 chưa ký. Đã cài/mở bản 0.4.1 trên iPhone 11 Simulator; checksum PCK trong app cài trùng với `build/ios/CityBuilder.pck`. Đã qua splash và quan sát menu mới: `build/evidence/hud-stage-a/ios-current.png`.
+- Simulator iOS vẫn dùng rasterizer phần mềm và mất nhiều phút để vẽ khung hình đầu. Chưa có số đo FPS hoặc kiểm thử điện thoại thật; bản ARM64 mới chỉ compile, chưa ký/cài máy.
+- Kéo đường và di chuyển công trình là bước tiếp theo, chưa được tính là chức năng của 0.4.1. Các số 190/192 và ảnh 0.4.0 bên dưới là mốc trước bản này.
+
+## Cập nhật Android và iOS — 13/12/2026
+
+### Cài Godot và chạy cửa sổ simulator
+
+- Đã cài Godot `4.6.stable.official.89cea1439` ở `/Applications/Godot.app` và export templates Android/iOS trong `~/Library/Application Support/Godot/export_templates/4.6.stable/`. Đã mở ứng dụng Godot.
+- Đã mở Android Emulator có cửa sổ (`KmmBase_API35`, host GPU, 720 × 1280) và iPhone 11 Simulator / iOS 26.5, cài/mở cùng payload game hiện hành. Emulator Android chạy read-only để không ghi đè dữ liệu AVD có sẵn.
+- iOS **đã qua splash và vẽ menu/mô hình 3D**: `build/reports/ios-after-android-paused.png`. Kết quả này thay cho giới hạn chỉ thấy splash trong lần thử bên dưới. Chưa kiểm thử chơi hết chiến dịch hoặc cảm ứng iOS.
+- Mẫu tiến trình `ios-startup-sample.txt` xác nhận iOS Simulator x86_64 dùng bộ rasterizer phần mềm OpenGL (`GLRendererFloat`) và biên dịch shader LLVM, không phải kẹt ở logic gameplay. Khung hình đầu có thể mất nhiều phút; không dùng tốc độ này để suy ra FPS trên iPhone thật. Tạm dừng VM Android giúp giảm tải trong lúc iOS hoàn tất khung hình đầu, sau đó đã cho VM chạy lại.
+- Không đổi luật game hoặc cấu hình chất lượng điện thoại để xử lý tốc độ của Simulator. Harness phân biệt splash/khung hình thành phố nằm riêng trong `build/diagnostics/`, đã cho kết quả FAIL 0% màu xanh ở splash và PASS 67.7% ở menu iOS.
+- Đã cho Android chạy lại, khởi động lại System UI của emulator sau thông báo ANR và xác nhận **cả hai game cùng ở menu**. Ảnh cuối: `build/reports/android-visible-final.png`, `ios-visible-final.png`. Giữ cả hai simulator mở để người dùng chơi thử; không xóa save hoặc sửa source gameplay trong lần chạy này.
+
+### Build và kiểm tra trước đó
+
+- Bổ sung preset Android và `python3 scripts/build.py export-android`: kiểm tra game trước build, staging không sửa preset gốc, tự tạo khóa debug trong `build/`, kiểm tra payload ARM64 và chữ ký APK sau xuất. JDK/SDK được cấu hình trong Godot self-contained cục bộ. Hướng dẫn tái tạo: [MOBILE_BUILD.md](MOBILE_BUILD.md).
+- Đã tạo `build/android/CityBuilder-debug.apk` (~55 MiB), ARM64 + x86_64, package prototype `com.example.citybuilder`, phiên bản 0.4.0. Chữ ký APK v2/v3 hợp lệ, cài được trên emulator API 35. Có ảnh menu và mô hình 3D thật: `build/reports/android-compatibility.png`.
+- Android dùng Compatibility/OpenGL ES 3 sau khi thử Mobile/Vulkan trên emulator SwiftShader bị màn hình đen và lỗi `QueuePresentKHR`. Cấu hình iOS vẫn là Mobile. Chưa đo FPS, RAM, nhiệt hoặc nghiệm thu điện thoại thật.
+- Safe area áp dụng cho cả Android/iOS. Nút Back Android lưu thay đổi và mở menu tạm dừng; khi đang trong menu không thoát game. Bộ kiểm tra mới đạt **192 passed, 0 failed**; thêm hai kiểm tra hành vi Back.
+- Đã kiểm tra chạm **Thành phố mới**, xác nhận, mở lời dẫn chương 1 và bấm Back trên emulator dùng GPU Intel/GLES ở 1280 × 720. Back đưa về menu, tiến trình game vẫn chạy. Ảnh: `build/reports/android-gpu-menu.png`, `android-playing.png`, `android-back-menu.png`; log: `android-gpu-runtime.log`. Đây là kiểm tra mở game/thao tác đầu, chưa phải chơi hết chiến dịch hoặc kiểm thử điện thoại thật.
+- Xuất lại `build/ios/CityBuilder.xcodeproj`; Xcode **26.5 (17F42)** ghi `BUILD SUCCEEDED` cho iPhone ARM64 và Simulator x86_64. App chưa ký nằm ở `build/derived-iphoneos/Build/Products/Debug-iphoneos/CityBuilder.app`; bản Simulator ở thư mục `build/derived-iphonesimulator/` tương ứng.
+- Đã cài và launch bản Simulator trên iPhone 11 / iOS 26.5. Ảnh hiện ở màn hình splash; log ghi bước tạo context OpenGL ES 3.0. Chưa xác nhận tới menu hoặc chơi được trên iOS, không coi launch thành công là nghiệm thu gameplay. Chưa có bản ký/cài iPhone thật, IPA hay TestFlight; cần Apple Team và bundle ID riêng.
+- Toolchain hiện tại: Godot `4.6.stable.official.89cea1439`, OpenJDK 17.0.21, Android SDK build-tools 35.0.0 / platform 35. Archive Godot và TPZ đã đối chiếu SHA-512 với checksum chính thức của release trước khi dùng. Engine giữ nguyên app bundle ở `build/toolchain/Godot.app`.
+- Log hiện hành: `build/reports/tests.log`, `export-android.log`, `android-signature.log`, `export-ios.log`, `xcode-iphoneos.log`, `xcode-iphonesimulator.log`. Các mốc Xcode 27.2 và giới hạn kết nối Simulator bên dưới là lịch sử ở môi trường trước, không phải kết quả máy hiện tại.
 
 ## Bản trải nghiệm thành phố — 0.4.0
 

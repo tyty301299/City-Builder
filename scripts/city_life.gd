@@ -34,6 +34,10 @@ func configure(catalog: Array[Structure], library: MeshLibrary) -> void:
 		_heights.append(library.get_item_mesh(i).get_aabb().end.y)
 
 
+func set_markers_visible(enabled: bool) -> void:
+	_markers.visible = enabled
+
+
 func rebuild(state: DataMap, economy: CityEconomy) -> void:
 	_state = state
 	_economy = economy

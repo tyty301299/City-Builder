@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Repeatable Godot checks and iOS project export; never uploads or signs a release."""
+"""Repeatable Godot checks, Android debug APK and iOS project builds; no uploads."""
 from __future__ import annotations
 
 import argparse
@@ -19,8 +19,15 @@ REPORTS = BUILD / "reports"
 VERSION_PREFIX = "4.6.stable"
 
 
+def editor_data_path(engine: Path) -> Path:
+    # macOS locates self-contained data beside Godot.app, not inside Contents/.
+    location = engine.parents[3] if engine.parent.name == "MacOS" and engine.parents[2].suffix == ".app" else engine.parent
+    return location / "editor_data"
+
+
 def engine_path(explicit: str | None) -> Path:
-    candidates = [explicit, os.environ.get("GODOT_BIN"), shutil.which("godot"), str(BUILD / "toolchain/Godot"),
+    candidates = [explicit, os.environ.get("GODOT_BIN"), shutil.which("godot"),
+                  str(BUILD / "toolchain/Godot.app/Contents/MacOS/Godot"), str(BUILD / "toolchain/Godot"),
                   str(Path.home() / "Desktop/Godot.app/Contents/MacOS/Godot"),
                   str(Path.home() / "Downloads/Godot.app/Contents/MacOS/Godot"),
                   "/Applications/Godot.app/Contents/MacOS/Godot"]
@@ -48,13 +55,13 @@ def run(command: list[str], name: str, *, timeout: int = 180) -> str:
     return output
 
 
-def template_path(explicit: str | None) -> Path:
+def template_path(explicit: str | None, name: str = "ios.zip") -> Path:
     if explicit:
         return Path(explicit).expanduser().resolve()
-    local = BUILD / "toolchain/ios.zip"
+    local = BUILD / "toolchain" / name
     if local.is_file():
         return local
-    return Path.home() / "Library/Application Support/Godot/export_templates/4.6.stable/ios.zip"
+    return Path.home() / "Library/Application Support/Godot/export_templates/4.6.stable" / name
 
 
 def doctor(engine: Path, template: Path) -> None:
@@ -62,6 +69,11 @@ def doctor(engine: Path, template: Path) -> None:
     print(f"Godot: {version}\nExecutable: {engine}")
     print(f"iOS template: {template} ({'có' if template.is_file() else 'CHƯA CÓ'})")
     print("iOS preset: export_presets.cfg; Team ID/bundle ID phải cấu hình trước khi export.")
+    android = template_path(None, "android_debug.apk")
+    print(f"Android template: {android} ({'có' if android.is_file() else 'CHƯA CÓ'})")
+    sdk, java = android_paths(None, None)
+    print(f"Android SDK: {sdk} ({'có' if (sdk / 'platform-tools/adb').is_file() else 'CHƯA CÓ'})")
+    print(f"Java SDK: {java} ({'có' if (java / 'bin/java').is_file() else 'CHƯA CÓ'})")
     if Path("/Applications/Xcode.app").is_dir():
         environment = os.environ.copy()
         environment["DEVELOPER_DIR"] = "/Applications/Xcode.app/Contents/Developer"
@@ -88,23 +100,123 @@ def check(engine: Path) -> None:
 
 
 def prepare_template(archive: Path) -> None:
-    target = BUILD / "toolchain/ios.zip"
-    target.parent.mkdir(parents=True, exist_ok=True)
+    target_dir = BUILD / "toolchain"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    (BUILD / ".gdignore").touch()
     with zipfile.ZipFile(archive) as bundle:
         version_files = [name for name in bundle.namelist() if name in ("templates/version.txt", "version.txt")]
         if len(version_files) != 1 or not bundle.read(version_files[0]).decode().strip().startswith(VERSION_PREFIX):
             raise RuntimeError("Archive không khai báo đúng phiên bản Godot 4.6 stable.")
-        names = [name for name in bundle.namelist() if name in ("templates/ios.zip", "ios.zip")]
-        if len(names) != 1:
-            raise RuntimeError("TPZ không chứa đúng một ios.zip; dùng bộ templates chính thức Godot 4.6 stable.")
-        temporary = target.with_suffix(".zip.tmp")
-        with bundle.open(names[0]) as source, temporary.open("wb") as destination:
-            shutil.copyfileobj(source, destination)
-        if not zipfile.is_zipfile(temporary):
-            temporary.unlink()
-            raise RuntimeError("iOS template không phải ZIP hợp lệ.")
-        temporary.replace(target)
-    print(f"Đã chuẩn bị template cục bộ: {target}")
+        for filename in ("ios.zip", "android_debug.apk", "android_release.apk"):
+            names = [name for name in bundle.namelist() if name in (f"templates/{filename}", filename)]
+            if len(names) != 1:
+                raise RuntimeError(f"TPZ thiếu hoặc trùng {filename}; dùng bộ templates chính thức.")
+            target = target_dir / filename
+            temporary = target.with_suffix(target.suffix + ".tmp")
+            with bundle.open(names[0]) as source, temporary.open("wb") as destination:
+                shutil.copyfileobj(source, destination)
+            if not zipfile.is_zipfile(temporary):
+                temporary.unlink()
+                raise RuntimeError(f"Template không phải ZIP hợp lệ: {filename}")
+            temporary.replace(target)
+            print(f"Đã chuẩn bị template cục bộ: {target}")
+
+
+def android_paths(sdk: str | None, java: str | None) -> tuple[Path, Path]:
+    sdk_path = Path(sdk or os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
+                    or str(Path.home() / "Library/Android/sdk")).expanduser().resolve()
+    java_path = java or os.environ.get("JAVA_HOME")
+    if not java_path and sys.platform == "darwin":
+        found = subprocess.run(["/usr/libexec/java_home", "-v", "17"], text=True,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15)
+        if found.returncode == 0:
+            java_path = found.stdout.strip()
+    return sdk_path, Path(java_path or "/missing-java-sdk").expanduser().resolve()
+
+
+def update_options(preset: str, index: int, values: dict[str, str]) -> str:
+    section = re.search(rf"(\[preset\.{index}\.options\]\n)(.*?)(?=\n\[preset\.|\Z)",
+                        preset, flags=re.DOTALL)
+    if not section:
+        raise RuntimeError(f"Preset thiếu phần tùy chọn {index}.")
+    options = section.group(2)
+    for key, value in values.items():
+        options, count = re.subn(rf"^{re.escape(key)}=.*$", lambda _: f"{key}={json.dumps(value)}",
+                                 options, flags=re.MULTILINE)
+        if count != 1:
+            raise RuntimeError(f"Preset thiếu hoặc trùng tùy chọn: {key}")
+    return preset[:section.start(2)] + options + preset[section.end(2):]
+
+
+def stage_source(staging: Path) -> None:
+    for source in ROOT.iterdir():
+        if source.name in {".git", ".godot", "build", ".DS_Store", ".agents", ".codex", ".aws"}:
+            continue
+        if source.is_symlink():
+            raise RuntimeError(f"Không copy symlink vào bản export: {source.name}")
+        if source.is_dir():
+            shutil.copytree(source, staging / source.name)
+        else:
+            shutil.copy2(source, staging / source.name)
+
+
+def export_android(engine: Path, template: Path, package: str, sdk: Path, java: Path) -> None:
+    if not re.fullmatch(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+", package):
+        raise RuntimeError("Android package ID không hợp lệ; ví dụ com.example.citybuilder.")
+    if not template.is_file() or not zipfile.is_zipfile(template):
+        raise RuntimeError("Thiếu android_debug.apk. Chạy prepare-template với TPZ chính thức.")
+    if not (sdk / "platform-tools/adb").is_file() or not (sdk / "build-tools").is_dir():
+        raise RuntimeError("Thiếu Android SDK; truyền --android-sdk hoặc ANDROID_HOME.")
+    if not (java / "bin/keytool").is_file():
+        raise RuntimeError("Thiếu JDK 17; truyền --java-sdk hoặc JAVA_HOME.")
+    # Keep editor settings and keys inside build/, without changing the user's editor.
+    if not engine.is_relative_to(BUILD) or not (editor_data_path(engine).parent / "_sc_").is_file():
+        raise RuntimeError("Build Android tự động cần Godot self-contained trong build/: "
+                           "đặt _sc_ cạnh Godot.app trên macOS (xem docs/MOBILE_BUILD.md).")
+    check(engine)
+    settings = editor_data_path(engine) / "editor_settings-4.6.tres"
+    if not settings.is_file():
+        raise RuntimeError(f"Không tìm thấy editor settings cục bộ: {settings}")
+    content = settings.read_text()
+    for key, value in {"export/android/android_sdk_path": str(sdk),
+                       "export/android/java_sdk_path": str(java)}.items():
+        line = f"{key} = {json.dumps(value)}"
+        if re.search(rf"^{re.escape(key)} =.*$", content, flags=re.MULTILINE):
+            content = re.sub(rf"^{re.escape(key)} =.*$", lambda _: line, content, flags=re.MULTILINE)
+        else:
+            content += "\n" + line + "\n"
+    settings.write_text(content)
+    keystore = BUILD / "toolchain/android-debug.keystore"
+    if not keystore.is_file():
+        run([str(java / "bin/keytool"), "-genkeypair", "-keystore", str(keystore),
+             "-storepass", "android", "-keypass", "android", "-alias", "androiddebugkey",
+             "-dname", "CN=Android Debug,O=Android,C=US", "-keyalg", "RSA", "-keysize", "2048",
+             "-validity", "10000", "-noprompt"], "android-debug-key")
+    with tempfile.TemporaryDirectory(prefix="android-source-", dir=BUILD) as temporary:
+        staging = Path(temporary)
+        stage_source(staging)
+        preset = update_options((staging / "export_presets.cfg").read_text(), 3, {
+            "package/unique_name": package, "custom_template/debug": str(template),
+            "keystore/debug": str(keystore), "keystore/debug_user": "androiddebugkey",
+            "keystore/debug_password": "android",
+        })
+        (staging / "export_presets.cfg").write_text(preset)
+        destination = BUILD / "android/CityBuilder-debug.apk"
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        run([str(engine), "--headless", "--path", str(staging), "--log-file",
+             str(REPORTS / "android-export-engine.log"), "--export-debug", "Android", str(destination)],
+            "export-android", timeout=300)
+        with zipfile.ZipFile(destination) as apk:
+            required = {"AndroidManifest.xml", "classes.dex", "lib/arm64-v8a/libgodot_android.so"}
+            if not required.issubset(apk.namelist()):
+                raise RuntimeError("APK thiếu manifest, DEX hoặc thư viện ARM64.")
+        tools = sorted((sdk / "build-tools").glob("*/apksigner"),
+                       key=lambda path: tuple(int(n) for n in re.findall(r"\d+", path.parent.name)))
+        if not tools:
+            raise RuntimeError("Android SDK thiếu apksigner.")
+        run([str(java / "bin/java"), "-jar", str(tools[-1].parent / "lib/apksigner.jar"),
+             "verify", "--verbose", str(destination)], "android-signature")
+    print(f"APK cài thử: {destination} (debug signing; chưa dành cho Google Play).")
 
 
 def export_ios(engine: Path, template: Path, team: str, bundle: str, unsigned: bool = False) -> None:
@@ -122,36 +234,19 @@ def export_ios(engine: Path, template: Path, team: str, bundle: str, unsigned: b
     if not re.fullmatch(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", bundle) or (bundle.startswith("com.example.") and not unsigned):
         raise RuntimeError("Cần bundle ID riêng: --bundle-id hoặc CITY_BUNDLE_ID; không dùng com.example.")
     check(engine)
-    if engine.parent == BUILD / "toolchain" and (engine.parent / "_sc_").is_file():
-        installed = engine.parent / "editor_data/export_templates/4.6.stable/ios.zip"
+    if engine.is_relative_to(BUILD) and (editor_data_path(engine).parent / "_sc_").is_file():
+        installed = editor_data_path(engine) / "export_templates/4.6.stable/ios.zip"
         installed.parent.mkdir(parents=True, exist_ok=True)
         if not installed.is_file():
             shutil.copy2(template, installed)
     BUILD.mkdir(exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix="ios-source-", dir=BUILD))
-    for source in ROOT.iterdir():
-        if source.name in {".git", ".godot", "build", ".DS_Store"}:
-            continue
-        if source.is_symlink():
-            raise RuntimeError(f"Không copy symlink vào bản export: {source.name}")
-        if source.is_dir():
-            shutil.copytree(source, staging / source.name)
-        else:
-            shutil.copy2(source, staging / source.name)
+    stage_source(staging)
     preset = (staging / "export_presets.cfg").read_text()
-    section = re.search(r"(\[preset\.0\.options\]\n)(.*?)(?=\n\[preset\.|\Z)", preset, flags=re.DOTALL)
-    if not section:
-        raise RuntimeError("Preset thiếu phần tùy chọn iOS.")
-    ios_options = section.group(2)
-    for key, value in {"application/app_store_team_id": team,
+    preset = update_options(preset, 0, {"application/app_store_team_id": team,
                        "application/bundle_identifier": bundle,
                        "custom_template/debug": str(template),
-                       "custom_template/release": str(template)}.items():
-        ios_options, count = re.subn(rf"^{re.escape(key)}=.*$", lambda _: f"{key}={json.dumps(value)}",
-                                    ios_options, flags=re.MULTILINE)
-        if count != 1:
-            raise RuntimeError(f"Preset thiếu hoặc trùng tùy chọn: {key}")
-    preset = preset[:section.start(2)] + ios_options + preset[section.end(2):]
+                       "custom_template/release": str(template)})
     (staging / "export_presets.cfg").write_text(preset)
     destination = BUILD / "ios/CityBuilder.zip"
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -196,12 +291,16 @@ def compile_ios(sdk: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["doctor", "check", "prepare-template", "export-ios", "compile-ios"])
+    parser.add_argument("command", choices=["doctor", "check", "prepare-template", "export-android", "export-ios", "compile-ios"])
     parser.add_argument("--godot")
     parser.add_argument("--template", help="Đường dẫn ios.zip của Godot 4.6 stable")
     parser.add_argument("--archive", type=Path, help="Bộ export_templates.tpz chính thức")
     parser.add_argument("--team-id", default=os.environ.get("CITY_APPLE_TEAM_ID", ""))
     parser.add_argument("--bundle-id", default=os.environ.get("CITY_BUNDLE_ID", ""))
+    parser.add_argument("--android-sdk", help="Thư mục Android SDK (mặc định ANDROID_HOME hoặc ~/Library/Android/sdk)")
+    parser.add_argument("--java-sdk", help="Thư mục JDK 17 (mặc định JAVA_HOME hoặc java_home -v 17)")
+    parser.add_argument("--package-id", default=os.environ.get("CITY_ANDROID_PACKAGE_ID", "com.example.citybuilder"))
+    parser.add_argument("--android-template", help="Đường dẫn android_debug.apk của Godot 4.6 stable")
     parser.add_argument("--unsigned", action="store_true", help="Chỉ chuẩn bị project kiểm tra; không ký/phân phối và không yêu cầu Team ID")
     parser.add_argument("--sdk", choices=["iphonesimulator", "iphoneos"], default="iphonesimulator")
     args = parser.parse_args()
@@ -223,6 +322,9 @@ def main() -> int:
             doctor(engine, template)
         elif args.command == "check":
             check(engine)
+        elif args.command == "export-android":
+            sdk, java = android_paths(args.android_sdk, args.java_sdk)
+            export_android(engine, template_path(args.android_template, "android_debug.apk"), args.package_id, sdk, java)
         else:
             export_ios(engine, template, args.team_id, args.bundle_id, args.unsigned)
         return 0

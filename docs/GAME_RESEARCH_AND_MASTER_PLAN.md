@@ -1,5 +1,7 @@
 # Nghiên cứu game xây thành phố và plan tổng hợp
 
+Bản cập nhật tập trung Android/iOS, ma trận chức năng và backlog sau khi chạy thử prototype: [so sánh mobile và roadmap ngày 13/12/2026](MOBILE_GAME_COMPARISON_AND_ROADMAP.md). Giữ tài liệu này làm cơ sở thiết kế và lịch sử quyết định trước đó.
+
 Ngày đối chiếu nguồn: **10/12/2026**. Phạm vi: thiết kế kịch bản, vòng chơi, tiến trình, trải nghiệm và kế hoạch phát triển cho game Godot, ưu tiên iOS.
 
 **Kết luận đề xuất:** làm game xây thành phố 3D có quản lý nhẹ, mục tiêu gắn với nhu cầu cư dân và tự do bố trí. Lấy **Pocket City 2** làm tham khảo chính về quản lý/nhiệm vụ; học **Townscaper** về niềm vui tạo hình và **Dorfromantik** về quyết định đặt công trình có ý nghĩa. Các hệ thống mùa sự kiện, chuỗi sản xuất lớn, match-3, multiplayer và mô phỏng giao thông sâu để ngoài phạm vi bản đầu.

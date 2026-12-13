@@ -6,6 +6,8 @@ const DIRECTIONS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.UP,
 
 
 static func suggest(map: DataMap, economy: CityEconomy, catalog: Array[Structure]) -> Dictionary:
+	if map.is_creative():
+		return {"message": economy.need(map)}
 	var objective: Dictionary = CityScenario.current(map)
 	if objective.is_empty():
 		return {"message": "Ba chương đã hoàn thành. Hãy tiếp tục xây theo ý thích."}
@@ -36,8 +38,10 @@ static func suggest(map: DataMap, economy: CityEconomy, catalog: Array[Structure
 	var occupied: Dictionary = {}
 	for cell: DataStructure in map.structures:
 		occupied[cell.position] = true
-	var frontier: Array[Vector2i] = _frontier(occupied, economy.connected_roads)
+	var frontier: Array[Vector2i] = _frontier(occupied, economy.connected_roads, map)
 	if frontier.is_empty():
+		if map.plot_tier < CityDevelopment.max_tier():
+			return {"message": "Khu đất đang kín. Chọn Đất để xem mở rộng, hoặc chỉnh lại bố cục."}
 		return {"message": "Đường đã kín công trình. Bán một ô ở đầu đường để mở lối, rồi nối dài đường."}
 	var index: int = _catalog_index(kind, goal - economy.housing_capacity, map.peak_population, catalog, str(objective.rule) == "square")
 	if index < 0:
@@ -52,7 +56,8 @@ static func suggest(map: DataMap, economy: CityEconomy, catalog: Array[Structure
 			candidates.clear()
 			for x: int in range(BuildRules.MIN_CELL, BuildRules.MAX_CELL + 1):
 				for z: int in range(BuildRules.MIN_CELL, BuildRules.MAX_CELL + 1):
-					candidates.append(Vector2i(x, z))
+					if CityDevelopment.owns(map, Vector2i(x, z)):
+						candidates.append(Vector2i(x, z))
 		for point: Vector2i in candidates:
 			if occupied.has(point) or point == frontier[0]:
 				continue
@@ -115,12 +120,12 @@ static func _catalog_index(kind: int, remaining: int, peak: int, catalog: Array[
 	return best
 
 
-static func _frontier(occupied: Dictionary, roads: Dictionary) -> Array[Vector2i]:
+static func _frontier(occupied: Dictionary, roads: Dictionary, map: DataMap) -> Array[Vector2i]:
 	var candidates: Array[Vector2i] = []
 	for road: Vector2i in roads:
 		for direction: Vector2i in DIRECTIONS:
 			var point: Vector2i = road + direction
-			if BuildRules.contains(point) and not occupied.has(point) and not candidates.has(point):
+			if CityDevelopment.owns(map, point) and not occupied.has(point) and not candidates.has(point):
 				candidates.append(point)
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		var score_a: int = absi(a.y) * 20 + absi(a.x)

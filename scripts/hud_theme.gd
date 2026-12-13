@@ -50,6 +50,7 @@ static func make() -> Theme:
 		theme.set_font_size("font_size", type, 22)
 	theme.set_stylebox("background", "ProgressBar", panel(Color("e2e9dc"), 3, 0, false))
 	theme.set_stylebox("fill", "ProgressBar", panel(GREEN, 3, 0, false))
+	theme.set_stylebox("panel", "AcceptDialog", panel(SURFACE, 20, 20))
 	return theme
 
 

@@ -7,6 +7,8 @@ const STABLE_CYCLES: int = 3
 
 
 static func current(map: DataMap) -> Dictionary:
+	if map.is_creative():
+		return {}
 	for objective: Dictionary in CAMPAIGN.objectives:
 		if not map.completed_objectives.has(str(objective.id)):
 			return objective
@@ -14,6 +16,8 @@ static func current(map: DataMap) -> Dictionary:
 
 
 static func next_story(map: DataMap) -> Dictionary:
+	if map.is_creative():
+		return {}
 	for story: Dictionary in CAMPAIGN.stories:
 		if map.seen_stories.has(str(story.id)):
 			continue
@@ -58,6 +62,8 @@ static func validate_stability(map: DataMap, economy: CityEconomy) -> void:
 
 
 static func advance(map: DataMap, economy: CityEconomy, settled: bool) -> int:
+	if map.is_creative():
+		return 0
 	validate_stability(map, economy)
 	var objective: Dictionary = current(map)
 	if settled and uses_stability(objective) and conditions_met(objective, map, economy):
@@ -75,6 +81,8 @@ static func advance(map: DataMap, economy: CityEconomy, settled: bool) -> int:
 
 
 static func guidance(map: DataMap, economy: CityEconomy) -> Dictionary:
+	if map.is_creative():
+		return {"title": "Thành phố theo ý anh", "caption": "XÂY TỰ DO" if map.play_mode == "sandbox" else "KHÁM PHÁ BẢN MẪU", "line": "Xây miễn phí, mở tất cả công trình. Nhà vẫn cần đường, điện và nước để đón cư dân.", "status": economy.need(map), "category": 3, "progress": 0.0}
 	var objective: Dictionary = current(map)
 	if objective.is_empty():
 		return {"title": "Thành phố của anh", "caption": "BA CHƯƠNG ĐÃ HOÀN THÀNH", "line": "Tiếp tục xây và chỉnh trang theo ý thích.", "status": economy.need(map), "category": 4, "progress": 1.0}

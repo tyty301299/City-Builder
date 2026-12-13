@@ -11,3 +11,4 @@ class_name Structure
 @export var upkeep: int = 0
 @export var income: int = 0
 @export var unlock_population: int = 0
+@export var upgrade_id: String = ""

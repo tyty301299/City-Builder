@@ -3,8 +3,9 @@ extends Node3D
 signal changed
 signal selection_changed
 signal notice(message: String)
+signal slot_action_requested(action: String)
 
-enum Mode { VIEW, BUILD, DEMOLISH }
+enum Mode { VIEW, BUILD, DEMOLISH, ROAD, MOVE, UPGRADE, EXPAND }
 
 @export var structures: Array[Structure] = []
 @export var selector: Node3D
@@ -18,6 +19,7 @@ var mode: Mode = Mode.VIEW
 var selected_cell := Vector3i.ZERO
 var has_selection: bool = false
 var save_path: String = "user://city-v1.json"
+var active_slot: String = "campaign"
 var input_enabled: bool = true
 var simulation_enabled: bool = false
 var economy := CityEconomy.new()
@@ -26,9 +28,30 @@ var _elapsed: float = 0.0
 var _save_debounce: Timer
 var feedback: CityFeedback
 var life: CityLife
+var road_cells: Array[Vector2i] = []
+var road_anchor := Vector2i.ZERO
+var road_horizontal_first: bool = true
+var _road_end := Vector2i.ZERO
+var _road_started: bool = false
+var _road_ghosts: Array[MeshInstance3D] = []
+var _road_material := StandardMaterial3D.new()
+var _move_source := Vector3i.ZERO
+var _move_item: int = -1
+var _move_orientation: int = 0
+var _move_preview: bool = false
+var _move_material := StandardMaterial3D.new()
+var _upgrade_cell := Vector3i.ZERO
+var _upgrade_source: int = -1
+var _upgrade_target: int = -1
+var _upgrade_orientation: int = 0
+var _expansion_tier: int = -1
 
 
 func _ready() -> void:
+	_road_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_road_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_move_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_move_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var library := MeshLibrary.new()
 	for item: int in range(structures.size()):
 		library.create_item(item)
@@ -84,9 +107,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("save"):
 		save_city()
 	elif event.is_action_pressed("load"):
-		load_city()
+		slot_action_requested.emit("load")
 	elif event.is_action_pressed("load_resources"):
-		load_sample()
+		slot_action_requested.emit("sample")
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
 			confirm_selection()
@@ -97,7 +120,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func select_structure(value: int) -> void:
 	if value < 0 or value >= structures.size():
 		return
-	var different: bool = value != index
+	var different: bool = value != index or _move_preview
+	_clear_edit_preview()
 	index = value
 	mode = Mode.BUILD
 	if different or selector_container.get_child_count() == 0:
@@ -116,6 +140,7 @@ func show_suggestion(value: int, cell: Vector2i) -> void:
 
 
 func set_mode(value: Mode) -> void:
+	_clear_edit_preview()
 	mode = value
 	_update_selector()
 	selection_changed.emit()
@@ -127,36 +152,79 @@ func cancel_selection() -> void:
 
 
 func preview_at_screen(position: Vector2) -> void:
-	var plane := Plane(Vector3.UP, 0.0)
-	var world: Variant = plane.intersects_ray(view_camera.project_ray_origin(position), view_camera.project_ray_normal(position))
-	if world == null:
+	if mode in [Mode.UPGRADE, Mode.EXPAND]:
 		return
-	selected_cell = Vector3i(roundi(world.x), 0, roundi(world.z))
+	var cell: Variant = _screen_cell(position)
+	if cell == null:
+		return
+	selected_cell = cell
 	has_selection = true
 	selector.position = Vector3(selected_cell)
 	_update_selector()
 	selection_changed.emit()
 
 
+func _screen_cell(position: Vector2) -> Variant:
+	var plane := Plane(Vector3.UP, 0.0)
+	var world: Variant = plane.intersects_ray(view_camera.project_ray_origin(position), view_camera.project_ray_normal(position))
+	if world == null:
+		return null
+	return Vector3i(roundi(world.x), 0, roundi(world.z))
+
+
 func rotate_selection() -> void:
-	if mode != Mode.BUILD:
+	if mode == Mode.ROAD:
+		road_horizontal_first = not road_horizontal_first
+		if _road_started:
+			preview_road(road_anchor, _road_end)
+		return
+	if mode not in [Mode.BUILD, Mode.MOVE]:
 		return
 	selector.rotate_y(PI / 2.0)
 	selection_changed.emit()
 
 
 func selection_error() -> String:
+	if mode == Mode.EXPAND:
+		if map.plot_tier != _expansion_tier:
+			return "Khu đất đã thay đổi. Hãy chọn lại phương án mở đất."
+		return str(CityDevelopment.expansion_plan(map).error)
+	if mode == Mode.UPGRADE:
+		if selected_cell != _upgrade_cell or gridmap.get_cell_item(_upgrade_cell) != _upgrade_source or gridmap.get_cell_item_orientation(_upgrade_cell) != _upgrade_orientation:
+			return "Căn nhà gốc đã thay đổi. Hãy chọn lại."
+		var plan: Dictionary = upgrade_plan()
+		if int(plan.target) != _upgrade_target:
+			return "Phương án nâng cấp đã thay đổi. Hãy chọn lại."
+		return str(plan.error)
+	if mode == Mode.ROAD:
+		if _road_started and (not BuildRules.contains(road_anchor) or not BuildRules.contains(_road_end)):
+			return "Vị trí nằm ngoài khu đất."
+		return str(road_plan().error)
+	if mode == Mode.MOVE:
+		if _move_item == -1 or gridmap.get_cell_item(_move_source) != _move_item or gridmap.get_cell_item_orientation(_move_source) != _move_orientation:
+			return "Công trình gốc đã thay đổi. Hãy chọn lại."
+		if not has_selection:
+			return "Chạm một ô đất trống để chuyển đến."
+		if selected_cell == _move_source:
+			return "Chọn vị trí khác với chỗ cũ."
+		if not BuildRules.contains(Vector2i(selected_cell.x, selected_cell.z)):
+			return "Vị trí nằm ngoài khu đất."
+		if not CityDevelopment.owns(map, Vector2i(selected_cell.x, selected_cell.z)):
+			return "Ô đất này chưa được mở. Chọn Đất để xem mở rộng."
+		return BuildRules.placement_error(Vector2i(selected_cell.x, selected_cell.z), gridmap.get_cell_item(selected_cell) != -1, map.cash, 0)
 	if not has_selection:
 		return "Chạm một ô đất để chọn vị trí."
 	if not BuildRules.contains(Vector2i(selected_cell.x, selected_cell.z)):
 		return "Vị trí nằm ngoài khu đất."
+	if not CityDevelopment.owns(map, Vector2i(selected_cell.x, selected_cell.z)):
+		return "Ô đất này chưa được mở. Chọn Đất để xem mở rộng."
 	if mode == Mode.DEMOLISH:
-		if selected_cell == Vector3i.ZERO and gridmap.get_cell_item(selected_cell) == 0:
+		if _is_entrance(selected_cell):
 			return "Giữ lại đường vào thành phố để cư dân có thể đến ở."
 		return "Chọn công trình muốn bán." if gridmap.get_cell_item(selected_cell) == -1 else ""
-	if map.peak_population < structures[index].unlock_population:
+	if not map.is_creative() and map.peak_population < structures[index].unlock_population:
 		return "Mở khóa khi thành phố có %d cư dân." % structures[index].unlock_population
-	return BuildRules.placement_error(Vector2i(selected_cell.x, selected_cell.z), gridmap.get_cell_item(selected_cell) != -1, map.cash, structures[index].price)
+	return BuildRules.placement_error(Vector2i(selected_cell.x, selected_cell.z), gridmap.get_cell_item(selected_cell) != -1, map.cash, 0 if map.is_creative() else structures[index].price)
 
 
 func confirm_selection() -> void:
@@ -166,25 +234,204 @@ func confirm_selection() -> void:
 	if not reason.is_empty():
 		notice.emit(reason)
 		return
-	if mode == Mode.DEMOLISH:
+	if mode == Mode.EXPAND:
+		var plan: Dictionary = CityDevelopment.expansion_plan(map)
+		map.cash -= int(plan.cost)
+		map.plot_tier = int(plan.next_tier)
+		_clear_edit_preview()
+		mode = Mode.VIEW
+		has_selection = false
+		notice.emit("Đã mở khu đất %d × %d · -$%d" % [plan.new_size, plan.new_size, plan.cost])
+		Audio.play("sounds/placement-a.ogg", -20)
+	elif mode == Mode.UPGRADE:
+		var plan: Dictionary = upgrade_plan()
+		map.cash -= int(plan.cost)
+		gridmap.set_cell_item(_upgrade_cell, _upgrade_target, _upgrade_orientation)
+		feedback.placed(Vector2i(_upgrade_cell.x, _upgrade_cell.z))
+		_clear_edit_preview()
+		mode = Mode.VIEW
+		notice.emit("Đã nâng cấp nhà · Miễn phí" if map.is_creative() else "Đã nâng cấp nhà · -$%d" % plan.cost)
+		Audio.play("sounds/placement-a.ogg", -20)
+	elif mode == Mode.ROAD:
+		var plan: Dictionary = road_plan()
+		map.cash -= int(plan.cost)
+		for update: Dictionary in plan.updates:
+			gridmap.set_cell_item(Vector3i(update.cell.x, 0, update.cell.y), int(update.item), gridmap.get_orthogonal_index_from_basis(Basis(Vector3.UP, float(update.turn) * PI / 2.0)))
+		notice.emit("Đã xây miễn phí %d ô đường" % plan.new_cells.size() if map.is_creative() else "Đã xây %d ô đường · -$%d" % [plan.new_cells.size(), plan.cost])
+		clear_road_preview()
+		Audio.play("sounds/placement-a.ogg", -20)
+	elif mode == Mode.MOVE:
+		gridmap.set_cell_item(selected_cell, _move_item, gridmap.get_orthogonal_index_from_basis(selector.basis))
+		gridmap.set_cell_item(_move_source, GridMap.INVALID_CELL_ITEM)
+		feedback.placed(Vector2i(selected_cell.x, selected_cell.z))
+		_clear_edit_preview()
+		mode = Mode.VIEW
+		Audio.play("sounds/placement-a.ogg", -20)
+		notice.emit("Đã di chuyển công trình · Miễn phí")
+	elif mode == Mode.DEMOLISH:
 		var previous: int = gridmap.get_cell_item(selected_cell)
-		var amount: int = BuildRules.refund(structures[previous].price)
+		var amount: int = 0 if map.is_creative() else BuildRules.refund(structures[previous].price)
 		map.cash = mini(2000000000, map.cash + amount)
 		gridmap.set_cell_item(selected_cell, GridMap.INVALID_CELL_ITEM)
 		Audio.play("sounds/removal-a.ogg", -20)
-		notice.emit("Đã bán công trình · +$%d" % amount)
+		notice.emit("Đã dỡ bỏ công trình · Miễn phí" if map.is_creative() else "Đã bán công trình · +$%d" % amount)
 	else:
-		map.cash -= structures[index].price
+		var price: int = 0 if map.is_creative() else structures[index].price
+		map.cash -= price
 		gridmap.set_cell_item(selected_cell, index, gridmap.get_orthogonal_index_from_basis(selector.basis))
 		Audio.play("sounds/placement-a.ogg, sounds/placement-b.ogg", -20)
 		feedback.placed(Vector2i(selected_cell.x, selected_cell.z))
-		notice.emit("Đã xây công trình · -$%d" % structures[index].price)
+		notice.emit("Đã xây công trình · Miễn phí" if map.is_creative() else "Đã xây công trình · -$%d" % price)
 	_mark_dirty()
 	_rebuild_economy()
 	_advance_progress(false)
 	_update_selector()
 	changed.emit()
 	selection_changed.emit()
+
+
+func upgrade_plan() -> Dictionary:
+	var cell: Vector3i = _upgrade_cell if mode == Mode.UPGRADE else selected_cell
+	return CityDevelopment.upgrade_plan(snapshot(), structures, Vector2i(cell.x, cell.z))
+
+
+func begin_upgrade() -> void:
+	if mode != Mode.VIEW or not has_selection:
+		return
+	var plan: Dictionary = upgrade_plan()
+	if int(plan.target) < 0:
+		notice.emit(str(plan.error))
+		return
+	_clear_edit_preview()
+	_upgrade_cell = selected_cell
+	_upgrade_source = int(plan.source)
+	_upgrade_target = int(plan.target)
+	_upgrade_orientation = int(plan.orientation)
+	index = _upgrade_target
+	mode = Mode.UPGRADE
+	selector.position = Vector3(_upgrade_cell)
+	selector.basis = gridmap.get_basis_with_orthogonal_index(_upgrade_orientation)
+	_update_preview()
+	selection_changed.emit()
+
+
+func begin_expansion() -> void:
+	_clear_edit_preview()
+	mode = Mode.EXPAND
+	has_selection = false
+	_expansion_tier = map.plot_tier
+	_update_selector()
+	selection_changed.emit()
+
+
+func _is_entrance(cell: Vector3i) -> bool:
+	var item: int = gridmap.get_cell_item(cell)
+	return cell == Vector3i.ZERO and item >= 0 and structures[item].kind == CityEconomy.ROAD
+
+
+func begin_move() -> void:
+	if mode != Mode.VIEW or not has_selection:
+		return
+	var item: int = gridmap.get_cell_item(selected_cell)
+	if item < 0:
+		return
+	if _is_entrance(selected_cell):
+		notice.emit("Giữ lại đường vào thành phố để cư dân có thể đến ở.")
+		return
+	_clear_edit_preview()
+	_move_source = selected_cell
+	_move_item = item
+	_move_orientation = gridmap.get_cell_item_orientation(selected_cell)
+	index = item
+	mode = Mode.MOVE
+	has_selection = false
+	_update_preview()
+	selector.basis = gridmap.get_basis_with_orthogonal_index(_move_orientation)
+	_update_selector()
+	selection_changed.emit()
+
+
+func begin_road() -> void:
+	set_mode(Mode.ROAD)
+	has_selection = false
+	road_horizontal_first = true
+	selection_changed.emit()
+
+
+func road_stroke_started(position: Vector2) -> void:
+	var cell: Variant = _screen_cell(position)
+	if mode == Mode.ROAD and cell != null:
+		road_anchor = Vector2i(cell.x, cell.z)
+		preview_road(road_anchor, road_anchor)
+
+
+func road_stroke_updated(position: Vector2) -> void:
+	var cell: Variant = _screen_cell(position)
+	if mode == Mode.ROAD and _road_started and cell != null:
+		var end := Vector2i(cell.x, cell.z)
+		if end != _road_end:
+			preview_road(road_anchor, end)
+
+
+func preview_road(start: Vector2i, finish: Vector2i) -> void:
+	if mode != Mode.ROAD:
+		return
+	road_anchor = start
+	_road_end = finish
+	_road_started = true
+	road_cells = CityBuildTools.road_path(start, finish, road_horizontal_first)
+	has_selection = not road_cells.is_empty()
+	_update_selector()
+	selection_changed.emit()
+
+
+func road_plan() -> Dictionary:
+	return CityBuildTools.road_plan(snapshot(), structures, road_cells)
+
+
+func clear_road_preview() -> void:
+	road_cells.clear()
+	_road_started = false
+	has_selection = false
+	for ghost: MeshInstance3D in _road_ghosts:
+		ghost.hide()
+	selection_changed.emit()
+
+
+func _clear_edit_preview() -> void:
+	road_cells.clear()
+	_road_started = false
+	_move_item = -1
+	_upgrade_source = -1
+	_upgrade_target = -1
+	_expansion_tier = -1
+	for ghost: MeshInstance3D in _road_ghosts:
+		ghost.hide()
+
+
+func _update_road_preview() -> void:
+	var plan: Dictionary = road_plan()
+	var updates: Array = plan.updates
+	_road_material.albedo_color = Color(0.2, 0.95, 0.6, 0.7) if selection_error().is_empty() else Color(1.0, 0.2, 0.15, 0.7)
+	# An obstructed route is still visible, entirely red, without touching its cells.
+	if updates.is_empty():
+		for cell: Vector2i in road_cells:
+			updates.append({"cell": cell, "item": 0, "turn": 0})
+	for i: int in range(updates.size()):
+		if i >= _road_ghosts.size():
+			var ghost := MeshInstance3D.new()
+			ghost.material_override = _road_material
+			ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(ghost)
+			_road_ghosts.append(ghost)
+		var update: Dictionary = updates[i]
+		var ghost: MeshInstance3D = _road_ghosts[i]
+		ghost.mesh = gridmap.mesh_library.get_item_mesh(int(update.item))
+		ghost.position = Vector3(update.cell.x, 0.08, update.cell.y)
+		ghost.rotation.y = float(update.turn) * PI / 2.0
+		ghost.show()
+	for i: int in range(updates.size(), _road_ghosts.size()):
+		_road_ghosts[i].hide()
 
 
 func snapshot() -> DataMap:
@@ -200,6 +447,9 @@ func snapshot() -> DataMap:
 
 
 func save_city(quiet: bool = false) -> Error:
+	if map.play_mode != active_slot or not CitySlots.MODES.has(active_slot):
+		notice.emit("Chưa lưu: chế độ thành phố không khớp bản lưu đang mở.")
+		return ERR_INVALID_DATA
 	var error: Error = SaveStore.write(save_path, snapshot(), structures)
 	if error == OK:
 		_dirty = false
@@ -212,10 +462,10 @@ func save_city(quiet: bool = false) -> Error:
 
 
 func load_city() -> bool:
-	var loaded: DataMap = SaveStore.read_file(save_path, structures)
+	var loaded: DataMap = SaveStore.read_file(save_path, structures, active_slot)
 	var recovered: bool = false
 	if loaded == null:
-		loaded = SaveStore.read_file(save_path + ".bak", structures)
+		loaded = SaveStore.read_file(save_path + ".bak", structures, active_slot)
 		recovered = loaded != null
 	if loaded == null:
 		notice.emit("Chưa có bản lưu hợp lệ. Thành phố hiện tại được giữ lại.")
@@ -225,32 +475,75 @@ func load_city() -> bool:
 	return true
 
 
-func load_sample() -> void:
+func switch_city(play_mode: String, target_path: String, create_new: bool = false) -> bool:
+	if not CitySlots.MODES.has(play_mode) or target_path.is_empty():
+		return false
+	if play_mode != active_slot and ProjectSettings.globalize_path(target_path).simplify_path() == ProjectSettings.globalize_path(save_path).simplify_path():
+		notice.emit("Không thể dùng chung file lưu cho hai chế độ.")
+		return false
+	# Checkpoint first. A failed save must never abandon the city being edited.
+	if _dirty and save_city(true) != OK:
+		notice.emit("Chưa chuyển thành phố vì chưa lưu được thay đổi hiện tại.")
+		return false
+	var loaded: DataMap
+	var recovered: bool = false
+	if create_new:
+		loaded = _fresh_city(play_mode)
+		if loaded == null or SaveStore.write(target_path, loaded, structures) != OK:
+			notice.emit("Chưa tạo được thành phố. Thành phố hiện tại được giữ lại.")
+			return false
+	else:
+		loaded = SaveStore.read_file(target_path, structures, play_mode)
+		if loaded == null:
+			loaded = SaveStore.read_file(target_path + ".bak", structures, play_mode)
+			recovered = loaded != null
+		if loaded == null:
+			notice.emit("Bản lưu không hợp lệ hoặc khác chế độ. Thành phố hiện tại được giữ lại.")
+			return false
+	active_slot = play_mode
+	save_path = target_path
+	_apply_map(loaded)
+	notice.emit("Đã khôi phục bản dự phòng · " + str(CitySlots.NAMES[play_mode]) if recovered else "Đã mở · " + str(CitySlots.NAMES[play_mode]))
+	return true
+
+
+func load_sample() -> bool:
+	return switch_city("showcase", save_path.get_base_dir().path_join("city-showcase-v1.json"), true)
+
+
+func _fresh_city(play_mode: String) -> DataMap:
+	if play_mode != "showcase":
+		var result := DataMap.new()
+		result.play_mode = play_mode
+		result.plot_tier = CityDevelopment.max_tier() if result.is_creative() else 0
+		result.cash = 0 if result.is_creative() else 10000
+		for x: int in range(-1, 2):
+			var cell := DataStructure.new()
+			cell.position = Vector2i(x, 0)
+			cell.structure = 0
+			cell.orientation = gridmap.get_orthogonal_index_from_basis(Basis(Vector3.UP, PI / 2.0))
+			result.structures.append(cell)
+		return result
 	# Only load the trusted sample bundled with the project, never user resources.
 	var source := load("res://sample map/map.res") as DataMap
 	if source == null:
 		notice.emit("Không mở được thành phố mẫu.")
-		return
+		return null
 	var loaded := source.duplicate(true) as DataMap
-	# Showcase is free exploration, with no campaign rewards or dialogue.
-	for objective: Dictionary in CityScenario.CAMPAIGN.objectives:
-		loaded.completed_objectives.append(str(objective.id))
-	for story: Dictionary in CityScenario.CAMPAIGN.stories:
-		loaded.seen_stories.append(str(story.id))
+	loaded.play_mode = "showcase"
+	loaded.plot_tier = CityDevelopment.max_tier()
+	loaded.cash = 0
+	loaded.completed_objectives.clear()
+	loaded.seen_stories.clear()
 	for cell: DataStructure in loaded.structures:
 		if cell.structure < 0 or cell.structure >= structures.size() or not BuildRules.contains(cell.position):
 			notice.emit("Bản đồ mẫu không phù hợp với khu đất.")
-			return
-	_apply_map(loaded)
-	_mark_dirty()
-	notice.emit("Đã mở thành phố mẫu.")
+			return null
+	return loaded
 
 
 func new_city() -> void:
-	_apply_map(DataMap.new())
-	for x: int in range(-1, 2):
-		gridmap.set_cell_item(Vector3i(x, 0, 0), 0)
-	_rebuild_economy()
+	_apply_map(_fresh_city(active_slot))
 	_mark_dirty()
 	changed.emit()
 
@@ -274,17 +567,31 @@ func _update_preview() -> void:
 	for child: Node in selector_container.get_children():
 		selector_container.remove_child(child)
 		child.queue_free()
-	var model := structures[index].model.instantiate() as Node3D
+	_move_preview = mode in [Mode.MOVE, Mode.UPGRADE]
+	var model: Node3D
+	if _move_preview:
+		var ghost := MeshInstance3D.new()
+		ghost.mesh = gridmap.mesh_library.get_item_mesh(index)
+		ghost.material_override = _move_material
+		ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		model = ghost
+	else:
+		model = structures[index].model.instantiate() as Node3D
 	selector_container.add_child(model)
 	model.position.y = 0.05
 	_update_selector()
 
 
 func _update_selector() -> void:
-	selector.visible = mode != Mode.VIEW and has_selection
-	selector_container.visible = mode == Mode.BUILD
+	selector.visible = mode in [Mode.BUILD, Mode.DEMOLISH, Mode.MOVE, Mode.UPGRADE] and has_selection
+	selector_container.visible = mode in [Mode.BUILD, Mode.MOVE, Mode.UPGRADE]
+	if mode == Mode.ROAD:
+		_update_road_preview()
 	var sprite := selector.get_node("Sprite") as Sprite3D
 	sprite.modulate = Color(0.4, 1.0, 0.7) if selection_error().is_empty() else Color(1.0, 0.35, 0.3)
+	_move_material.albedo_color = Color(0.2, 0.95, 0.6, 0.65) if selection_error().is_empty() else Color(1.0, 0.2, 0.15, 0.65)
+	if mode == Mode.UPGRADE and selection_error().is_empty():
+		_move_material.albedo_color = Color(1.0, 0.72, 0.18, 0.65)
 	if feedback != null:
 		feedback.show_coverage(Vector2i(selected_cell.x, selected_cell.z), economy.connected_home_cells, mode == Mode.BUILD and has_selection and structures[index].kind == CityEconomy.PARK)
 
@@ -330,7 +637,22 @@ func acknowledge_story(id: String) -> bool:
 
 
 func placement_advice() -> String:
-	if mode != Mode.BUILD:
+	if mode == Mode.ROAD:
+		return "Một ngón vẽ tuyến · Hai ngón kéo camera/thu phóng · Đổi góc để đổi hướng rẽ"
+	if mode == Mode.MOVE and has_selection:
+		var projected_map: DataMap = snapshot()
+		for cell: DataStructure in projected_map.structures:
+			if cell.position == Vector2i(_move_source.x, _move_source.z):
+				cell.position = Vector2i(selected_cell.x, selected_cell.z)
+				break
+		var projected := CityEconomy.new()
+		projected.rebuild(projected_map, structures)
+		if projected.target_population < map.population:
+			return "Miễn phí · Sau chuyển sẽ thiếu chỗ/dịch vụ cho %d người · Có 20 giây khôi phục" % (map.population - projected.target_population)
+		if structures[index].kind in [CityEconomy.HOUSING, CityEconomy.POWER, CityEconomy.WATER, CityEconomy.COMMERCE] and not projected._next_to_road(Vector2i(selected_cell.x, selected_cell.z)):
+			return "Miễn phí · Vị trí mới chưa cạnh đường vào, công trình sẽ chưa hoạt động"
+		return "Miễn phí · Xác nhận để chuyển, hủy để giữ chỗ cũ"
+	if mode not in [Mode.BUILD, Mode.MOVE]:
 		return ""
 	var structure: Structure = structures[index]
 	if not has_selection:
@@ -345,10 +667,10 @@ func placement_advice() -> String:
 		if not economy._next_to_road(Vector2i(selected_cell.x, selected_cell.z)):
 			return "Vị trí này chưa cạnh đường vào · Công trình chưa hoạt động khi xây"
 		if structure.kind in [CityEconomy.POWER, CityEconomy.WATER]:
-			return "Công suất %d người · Vận hành $%d mỗi kỳ" % [structure.capacity, structure.upkeep]
+			return "Công suất %d người · Miễn phí vận hành" % structure.capacity if map.is_creative() else "Công suất %d người · Vận hành $%d mỗi kỳ" % [structure.capacity, structure.upkeep]
 		if structure.kind == CityEconomy.COMMERCE:
-			return "Doanh thu tối đa $%d/kỳ · Phụ thuộc nhu cầu cư dân" % structure.income
-		return "Sức chứa %d người · Vận hành $%d mỗi kỳ" % [structure.capacity, structure.upkeep]
+			return "Trang trí thương mại · Không thu/chi tiền trong chế độ tự do" if map.is_creative() else "Doanh thu tối đa $%d/kỳ · Phụ thuộc nhu cầu cư dân" % structure.income
+		return "Sức chứa %d người · Miễn phí vận hành" % structure.capacity if map.is_creative() else "Sức chứa %d người · Vận hành $%d mỗi kỳ" % [structure.capacity, structure.upkeep]
 	return ""
 
 
@@ -364,7 +686,7 @@ func sale_advice() -> String:
 	projected.rebuild(preview, structures)
 	if projected.target_population < map.population:
 		return "Bán sẽ thiếu chỗ/dịch vụ cho %d người · Có 20 giây khôi phục trước khi dân rời đi" % (map.population - projected.target_population)
-	return "Hoàn lại 50%% giá xây · Chi phí vận hành sau bán $%d/kỳ" % projected.upkeep
+	return "Dỡ bỏ miễn phí · Không hoàn tiền trong chế độ tự do" if map.is_creative() else "Hoàn lại 50%% giá xây · Chi phí vận hành sau bán $%d/kỳ" % projected.upkeep
 
 
 func describe_selected() -> String:
@@ -378,8 +700,8 @@ func describe_selected() -> String:
 	elif structure.kind == CityEconomy.HOUSING and status == "Đã nối đường":
 		status = economy.need(map)
 	elif structure.kind == CityEconomy.COMMERCE:
-		return "%s · Toàn thành phố có $%d nhu cầu/$%d năng lực bán hàng mỗi kỳ" % [status, economy.commercial_revenue(map.population), economy.commercial_income]
-	return "%s · Công suất/sức chứa %d · Chi phí $%d/10 giây" % [status, structure.capacity, structure.upkeep]
+		return status + " · Trang trí thương mại, không thu/chi tiền" if map.is_creative() else "%s · Toàn thành phố có $%d nhu cầu/$%d năng lực bán hàng mỗi kỳ" % [status, economy.commercial_revenue(map.population), economy.commercial_income]
+	return "%s · Công suất/sức chứa %d · Miễn phí" % [status, structure.capacity] if map.is_creative() else "%s · Công suất/sức chứa %d · Chi phí $%d/10 giây" % [status, structure.capacity, structure.upkeep]
 
 
 func _notification(what: int) -> void:
