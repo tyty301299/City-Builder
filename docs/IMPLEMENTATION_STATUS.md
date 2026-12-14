@@ -1,6 +1,81 @@
-# Trạng thái triển khai — cập nhật 13/12/2026
+# Trạng thái triển khai — cập nhật 15/12/2026
 
 Đây là prototype phát triển từ Kenney Starter Kit, ưu tiên iOS. Chưa phải bản 1.0 đã nghiệm thu hoặc đã phát hành.
+
+## Sửa tài nguyên APK — Android 0.4.9 / versionCode 14
+
+- [Audit tài nguyên Android](ANDROID_RESOURCE_QA.md) đã tái hiện và sửa trường hợp exporter Godot bỏ `themed_icon.xml` nhưng bảng tài nguyên còn tham chiếu. Helper xuất chưa ký, khôi phục XML nguyên byte từ template có ID khớp, căn chỉnh rồi ký; không sửa gói sau ký.
+- **685 kiểm tra game + 8 kiểm tra đóng gói đạt**. APK **versionCode 14** có đủ **70 file tài nguyên được tham chiếu**, không còn cảnh báo icon thiếu; chữ ký v2/v3 và alignment qua kiểm tra. Chứng thư khớp keystore debug hiện có; package giữ `com.example.citybuilder`.
+- `python3 scripts/build.py audit-android` đọc gói độc lập, phát hiện file thiếu và xác nhận binary XML/package/version. Hash/evidence tại `build/evidence/android-icons/build-manifest.json`; manifest Android build 13 bên dưới là lịch sử.
+- Game giữ **0.4.9**, iOS giữ **build 13** và bản Mac đang mở. Không có Android kết nối; chưa nghiệm thu launcher, cập nhật giữ save hoặc gameplay trên máy thật. Mốc F còn mở.
+
+## Gợi ý lựa chọn phát triển — 0.4.9 / build 13
+
+- [Thẻ Phát triển khu phố](GROWTH_CHOICES.md) xuất hiện qua mục tiêu cần thêm chỗ ở, khi có ít nhất hai phương án: xây nhà mới, nâng nhà đã nối đường và mở đất. Hiện giá/chỗ ở/vận hành hoặc số ô; chọn chỉ mở preview thật, xác nhận chính mới mua. Thiếu tiền vẫn xem được nhưng không mua; thiếu dịch vụ ưu tiên khôi phục trước.
+- Thẻ làm mới theo thành phố, kiểm tra lại phương án đã chọn và bỏ sự kiện đến muộn khi đóng. ×/Escape/Back đóng; menu/nền/danh mục/dịch vụ/dự án/Ngắm phố/xác nhận tạo lại dọn thẻ. Giữ giá, chiến dịch, ba ô lưu và schema 4.
+- **685 passed, 0 failed**, thêm 47 kiểm tra. Phiên 900 giây mô phỏng đi qua thẻ mới; hai tuyến đầu tư vẫn đạt mục tiêu. Năm trạng thái native có GridMap thật ở `build/evidence/growth-choices/`; đã xem thẻ và các preview, dùng dữ liệu fixture riêng.
+- Đã mở cửa sổ **0.4.9** trên Mac bằng script preview, dùng thư mục lưu cũ `build/preview-data/`; bản 0.4.8 trước được đóng qua cửa sổ Godot để chạy bước autosave bình thường. Chưa dùng thao tác UI Mac thay cho kiểm tra mobile.
+- APK debug **0.4.9/versionCode 13** đã xuất, kiểm tra nội dung/chữ ký và đọc version bằng `aapt2` thành công. PCK qua audit/boot độc lập, có hai script growth và không chứa test/review. Xcode **BUILD SUCCEEDED** cho iPhone ARM64 và Simulator x86_64 chưa ký; Plist đúng **0.4.9/build 13**, PCK nhúng trùng export. Hash/ảnh/manifest tại `build/evidence/growth-choices/build-manifest.json`.
+- `adb devices -l` hiện không có Android kết nối; chưa cài/thử touch APK mới. `aapt2` có cảnh báo tài nguyên themed icon trỏ tới XML không có trong APK; giữ cảnh báo trong manifest, chưa xác minh icon launcher trên Android. iOS thật vẫn chờ thông tin ký của chủ dự án; không tự chọn Team ID/bundle ID, chưa cài máy hoặc gửi TestFlight.
+
+## Kiểm chứng lựa chọn đầu tư — 14/12/2026
+
+- [Hai tuyến đầu tư](INVESTMENT_QA.md) từ cùng checkpoint kiếm được bằng luật thật: 4 nhà nâng A → B → C trong đất 16 × 16, hoặc mua đất 24 × 24 và xây 13 nhà A. Cả hai đạt 200 cư dân/12 mục tiêu/5 lời nhắn, dự án khu phố và thu ≥ chi; giữ trạng thái qua scene mới, không lặp thưởng.
+- **638 passed, 0 failed**, thêm 34 kiểm tra. Mỗi nhánh chạy 900 giây mô phỏng và kiểm tra ổn định từng tick sau hoàn thành. Chi thêm lần lượt $1.830/$3.435; lãi cuối $78/$68 mỗi kỳ. Chưa kết luận lựa chọn cân bằng từ hai bố cục do người phát triển dựng.
+- Giữ **0.4.8/build 12**; đây là test/fixture/tài liệu, APK/iOS đã xuất vẫn được giữ. Không dùng thời gian mô phỏng thay cho thời gian thao tác hoặc playtest người mới; C/D/F chưa nghiệm thu chỉ từ kết quả tự động.
+
+## Bổ sung công cụ mốc F — 14/12/2026
+
+- Thêm `python3 scripts/build.py benchmark`: ba cảnh Sandbox riêng 64 ô, 1.024 ô và 1.024 ô có lớp Điện, pan/zoom/người/xe bằng code thật. Mỗi cảnh 60 bước warmup + 300 mẫu, lưu JSON/mẫu gốc/PNG riêng. [Phương pháp và kết quả](PERFORMANCE_QA.md).
+- Đợt Mac đầu có P95 workload đồng bộ lần lượt **26,78 / 30,96 / 32,46 ms**. Đây chưa phải FPS hiển thị, tổng RAM/RSS hoặc số đo điện thoại; máy còn chạy ứng dụng khác. Không đổi chất lượng render hoặc luật game để đạt số này.
+- **604 passed, 0 failed**; năm kiểm tra mới cho percentile, mean/max, ngưỡng và dữ liệu rỗng/một mẫu. CLI từ chối số mẫu ngoài phạm vi, yêu cầu đủ ba cảnh và đối tượng render; fixture benchmark bị loại bởi preset chơi thường. PCK 0.4.8 hiện có tiếp tục qua audit/boot độc lập.
+- Giữ game **0.4.8/build 12**; APK/iOS artifact trước đó không thay đổi. Mốc F còn kiểm chứng thiết bị thật và chơi thử người mới.
+
+## Mốc F tiếp tục — tương tác và bản đồ đầy, 0.4.8 / build 12
+
+- [Báo cáo tương tác](INTERACTION_QA.md): hộp xác nhận tạm dừng mô phỏng/input/hoạt cảnh, hủy preview cũ, Back đóng hộp trước và xuống nền xóa yêu cầu đang chờ. Nút Đồng ý thật giữ đúng ô lưu, chỉ thực hiện một lần. Cử chỉ có một ngón trên HUD không còn thành chạm nhầm, kéo camera hoặc vẽ đường; pinch hai ngón trên bản đồ vẫn hoạt động.
+- **599 passed, 0 failed**, thêm 32 kiểm tra. Sandbox đầy **1.024 ô** qua lưu/mở lại, overlay và giới hạn **6 xe / 12 người / 16 cảnh báo / 5 batch dịch vụ**. Đây là kiểm tra logic và giới hạn số lượng, chưa có FPS/RAM/nhiệt điện thoại thật. Giữ luật kinh tế, ba ô lưu và schema 4.
+- Fixture macOS Compatibility hoàn tất sạch với **8 ảnh**: khu phố, xác nhận/hủy/tạo lại, bản đồ đầy và các lớp Đường/Điện/Công viên. Đã xem lại ảnh hộp xác nhận và Công viên. Fixture khôi phục trạng thái tổng hợp trước render; kiểm tra nền app nằm riêng trong bộ test. Đã chạy `scripts/run_preview.command` và quan sát cửa sổ **0.4.8** bằng CUA, dùng save riêng `build/preview-data/`.
+- APK debug **0.4.8/versionCode 12** đã xuất, kiểm tra nội dung và chữ ký thành công. PCK **0.4.8** qua audit từ thư mục rỗng và boot payload độc lập. Xcode **BUILD SUCCEEDED** cho iPhone ARM64 và Simulator x86_64 chưa ký; Plist đúng **0.4.8/build 12**, PCK nhúng trùng export. Chưa cài payload mới lên mobile. Hash và số liệu tại `build/evidence/interaction-qa/build-manifest.json`.
+- Đã tạo AVD QA riêng trong `build/qa-avd/`, không sửa hoặc khởi động KmmBase cũ. Guest API 35 boot xong, cài/mở APK 0.4.7 nhưng hiện **“Process system isn't responding”**; chưa vào gameplay và chưa kiểm tra touch 0.4.8. Đã giữ ảnh/chẩn đoán rồi đóng AVD. Không kết luận đây là ANR của game.
+- Mốc F còn mở: chơi thử người mới, cảm ứng và hiệu năng thiết bị thật. iOS thật vẫn chờ Apple Team ID/bundle ID do chủ dự án chọn; chưa ký/cài máy hoặc gửi TestFlight/store.
+
+## Mốc F trước đó — kiểm chứng bản chơi, 0.4.7 / build 11
+
+- [Báo cáo QA và kịch bản thử tay](QA_STAGE_F.md). Sửa lỗi preview Xây/Bán vẫn giữ sau menu, Back hoặc xuống nền: mọi chế độ chỉnh sửa nay được hủy về Xem, giữ nguyên tiền/công trình và dọn pointer. Đã tái hiện 6 ca thất bại trước sửa, cả 6 qua sau sửa.
+- **567 passed, 0 failed**, thêm 33 kiểm tra phiên chơi. Mô phỏng 900 giây từ Chiến dịch mới 16 × 16 bằng gợi ý/preview/xác nhận/tick thật: đủ 12 mục tiêu, 5 lời nhắn một lần, cuối phiên **210 dân / $13.041 / 23 ô**. Ba lần tạo lại scene từ save không đổi dữ liệu; có ba lần xuống nền, chuyển Sandbox giữa phiên và khôi phục primary hỏng từ backup. Đây là mô phỏng tự động, không phải 15 phút playtest người mới.
+- Preset chơi thường loại các scene/script review; preset UI Review chuyên dụng được giữ. APK có kiểm tra không chứa fixture. PCK 0.4.7 qua `audit-pack` từ thư mục dự án rỗng, đối chiếu version và tài nguyên, không mượn source ngoài gói; sau đó boot chính payload headless thành công. Log trước/sau nằm trong evidence và `build/reports/`.
+- [Script mở bản chơi](../scripts/run_preview.command) nay chạy source hiện hành bằng Godot/Compatibility, save riêng `build/preview-data/`, log `build/reports/playtest-user.log`. Đã chạy chính script, quan sát cửa sổ **0.4.7** bằng CUA và đóng cửa sổ 0.4.6 cũ đang ở menu. Không mở nhầm gói Mac 0.4.0; các gói `.app` lịch sử vẫn được giữ.
+- APK debug **0.4.7/versionCode 11** đã xuất, chữ ký v2/v3 hợp lệ. Không có Android kết nối theo `adb devices -l`; không thử lại AVD có ANR ở mốc C.
+- Đã cài/mở **0.4.6** vào iPhone 17 Simulator/iOS 26.5 mới chưa có dữ liệu game, qua splash và quan sát menu; đã xoay ngang. CUA bấm trong màn game trả `AXError.cannotComplete`, kể cả sau Raise/Fit Screen, nên chưa xác nhận thao tác tạo/xây/lưu/pinch. Không tính ảnh menu là nghiệm thu gameplay. Ảnh `build/evidence/qa-stage-f/ios-046-first.png`.
+- Xcode **BUILD SUCCEEDED** cho iPhone ARM64 chưa ký và Simulator x86_64; Plist ghi đúng **0.4.7/build 11**, PCK nhúng trùng export. Đã cài/mở 0.4.7 trên iPhone 17 Simulator; PCK trong bản cài có SHA-256 `e26f82e7aaa17187b856ea5c85681439b614e680b7872ad4c169020166261856`. Ảnh cuối `ios-047-final.png` còn ở splash; chưa xác nhận menu/thao tác của payload cuối này.
+- Trước cập nhật Simulator không có file thành phố/backup hoặc preferences; manifest `ios-save-manifest.json` ghi nhận. Simulator đổi UUID data container sau cập nhật, đã đọc container mới và xác nhận tập file save/preferences vẫn giữ nguyên (rỗng). Không seed bản đồ giả trong app. Chi tiết artifact tại `build/evidence/qa-stage-f/build-manifest.json`.
+- `devicectl` báo iPad (A16) available/paired; hai iPhone hiện unavailable. Preset chưa có Apple Team ID. Đã hỏi chủ dự án Team ID/bundle ID để ký, chưa chọn danh tính ký thay người dùng. Chưa cài thiết bị thật, gửi TestFlight/store hoặc đo FPS/RAM/nhiệt; mốc F còn mở.
+
+## Mốc E — thành phố có sức sống, 0.4.6 / build 10
+
+- Đã triển khai [xe, sinh hoạt khu phố và âm thanh](LIFE_STAGE_E.md). Tối đa 6 xe đi theo mạng đường nối, tối đa 4 cư dân tụ họp ở một đài phun nước phục vụ ít nhất 3 nhà. Mất đường/dịch vụ cập nhật hoạt động; menu/lời nhắn/nền app dừng chuyển động, Giảm chuyển động giữ tĩnh. Xe/người là minh họa, không thay luật giao thông/khách hàng hoặc kinh tế.
+- Nút **Khu phố** mở dự án tùy chọn: chiến dịch từng đạt 50 cư dân, creative mở sẵn. Chọn vị trí chỉ mở preview đài phun nước cạnh đường và gần 3 nhà; kiểm tra tiền/ô, xác nhận nút/Enter hoặc hủy. Thành công trở về xem; menu/nền app hủy preview chưa mua. Khi đạt, nút chọn chính đài phun nước hiện có. Vùng công viên và hài lòng dùng luật thật.
+- Dự án được tính lại từ bố cục hiện tại, không thêm thưởng hoặc trường JSON; load không trả thưởng/phát nhịp hoàn thành lại. Giữ schema 4, ba ô lưu và tiến trình chiến dịch. Nâng cấp/di chuyển/dỡ nhà hay đài phun nước tự tính lại dự án.
+- Có nhịp âm cư dân/mục tiêu/góc sinh hoạt, tùy chọn **Menu → Âm thanh**, nhớ trong preferences mà không mất Giảm chuyển động. Tối đa 12 trình phát/24 âm chờ, tắt âm/nền app xóa âm chờ; ambient chỉ chạy khi phiên chơi hoạt động. Headless không tạo playback; regression bổ sung sau khi mẫu audio tối giản tái hiện cảnh báo shutdown của Godot.
+- **534 passed, 0 failed**: toàn bộ kiểm tra cũ cùng 58 kiểm tra mốc E. Log test hiện hành không còn cảnh báo tài nguyên audio lúc thoát. Có kiểm tra đường xe, số lượng, pause/giảm chuyển động, gián đoạn, giá/hủy/gợi ý dự án, Enter, lưu/mở, catalog đảo thứ tự và layout ba kích thước.
+- 10 trạng thái render fixture macOS và smoke âm thanh native nằm trong `build/evidence/life-stage-e/`, log `build/reports/life-review-engine.log`. Fixture có dữ liệu riêng, tick bị khóa; chưa là chơi thử với người mới hoặc đánh giá chất lượng nghe.
+- APK debug **0.4.6/versionCode 10** đã xuất và kiểm tra chữ ký v2/v3. Chưa cài thử mốc E lên Android; không thử lại AVD có ANR đã ghi ở mốc C.
+- Xcode ghi **BUILD SUCCEEDED** cho iPhone ARM64 chưa ký và Simulator x86_64. Plist của hai app ghi đúng **0.4.6/build 10**, PCK nhúng trùng từng byte payload export. Chưa install/launch bản này lên mobile. Manifest/hash và danh sách 10 ảnh nằm trong `build/evidence/life-stage-e/build-manifest.json`.
+- Đã mở source **0.4.6** trên Mac và quan sát tiêu đề cửa sổ bằng Computer Use. Bản 0.4.5 đang ở menu chưa tạo thành phố đã đóng; save cũ giữ nguyên. Bản mới dùng `build/preview-life/`, log `build/reports/life-live-preview.log`. Các gói Mac `.app` đóng sẵn cũ vẫn là 0.4.0.
+- Mốc E có chức năng để đánh giá, chưa nghiệm thu FPS/RAM/nhiệt/cảm ứng/thiết bị thật. Tiếp theo là F: kiểm chứng rộng và phát hành thử theo tài khoản; các điều kiện chơi thử/cân bằng của C/D vẫn còn mở.
+
+## Bổ sung lớp dịch vụ của mốc C — 0.4.5, build 9
+
+- Đã triển khai [bản đồ dịch vụ](SERVICE_LAYERS.md): nút Dịch vụ trên thanh dưới mở Đường/Điện/Nước/Công viên. Có ký hiệu ✓/−/×/+ cùng màu; chạm công trình xem lý do của lớp đang chọn. Vùng xanh công viên dùng khoảng cách theo cạnh lưới, giới hạn đất sở hữu và gộp vùng chồng.
+- Điện/nước lấy công suất chung từ kinh tế thật; trạm chưa nối đường không góp công suất. Khi thiếu một phần, toàn bộ nhà nối đường cùng có cảnh báo, không gán giả việc phân phối từng nhà. Mỗi lớp giải thích riêng dịch vụ đang chọn.
+- Không đổi luật kinh tế, tiền, tiến trình, ô lưu hoặc schema 4. Lớp xem là trạng thái tạm; menu, nền app, lời nhắn, Ngắm phố và thao tác xây/sửa đóng lớp xem. Camera và chạm thông tin công trình vẫn hoạt động khi xem dịch vụ.
+- **476 passed, 0 failed**, thêm 45 kiểm tra cho lớp dịch vụ và vòng UI; kiểm tra bố cục ở ba kích thước. Đã quan sát 9 ảnh render thật macOS Compatibility trong `build/evidence/service-layers/`; fixture dùng dữ liệu riêng và khóa tick mô phỏng để chụp trạng thái cố định.
+- Tối đa 5 batch: 4 nhóm ký hiệu, 1 vùng công viên; tối đa 1.024 ký hiệu và 1.024 ô phủ. Không tạo node cho từng ô, không cập nhật mỗi frame, chỉ dựng mesh khi dữ liệu hiển thị đổi. Chưa đo FPS/RAM trên điện thoại thật.
+- APK debug **0.4.5/versionCode 9** đã xuất; chữ ký v2/v3 hợp lệ. `aapt2` đọc đúng package `com.example.citybuilder`, version và hai ABI ARM64/x86_64. Chưa cài thử tính năng mới lên Android trong lượt này; giữ nguyên AVD đang có lỗi ở mốc C.
+- Đã export payload iOS **0.4.5/build 9**; Xcode ghi **BUILD SUCCEEDED** cho iPhone ARM64 chưa ký và Simulator x86_64. Lượt đầu sandbox chặn CoreSimulator/asset compiler; chạy lại với quyền truy cập dịch vụ hệ thống thành công. Chưa cài/chơi 0.4.5 trên Simulator/iPhone trong lượt này; không dùng compile để xác nhận cảm ứng. Log: `build/reports/xcode-iphoneos.log`, `xcode-iphonesimulator.log`.
+- Đã mở và quan sát cửa sổ source **0.4.5** trên Mac tại menu chọn cách chơi. Save riêng trong `build/preview-services/`, log `build/reports/services-live-preview.log`; không ghi vào ô của các bản xem trước. Các gói Mac `.app` đóng sẵn cũ vẫn là 0.4.0.
+- Đây là phần chức năng còn thiếu của mốc C, không đánh dấu C/D đã nghiệm thu. Còn chơi thử với người mới, cân bằng, cảm ứng và hiệu năng/thiết bị thật. Mốc tiếp theo là E — người/xe, âm thanh/phản hồi và một dự án khu phố.
 
 ## Bước 4 — nâng cấp nhà/mở đất 0.4.4, build 8
 
@@ -125,13 +200,13 @@ Các số kiểm tra 64/79 và bản V2 phía dưới là các mốc trước đ
 - Simulator ARM64 đã thử và thất bại ở linker: template tự khai báo arm64 trong metadata nhưng `lipo` cho thấy archive Simulator thực tế chỉ có x86_64. Đây là giới hạn template, không phải kết quả test runtime của game.
 - Kích thước HUD được kiểm bằng layout engine headless. Chưa quan sát ảnh render hoặc thao tác touch thật; không dùng kết quả đó để kết luận UI hoàn thiện.
 
-## Phần còn thiếu trước khi nghiệm thu
+## Phần còn thiếu trước khi nghiệm thu — hiện hành 0.4.9
 
-1. Export và compile hai đích đã xác nhận; còn install/launch và quan sát bản Simulator/iPhone. Bản Simulator đã compile dùng x86_64, không phải ARM64.
-2. Chơi và kiểm tra trực quan trên Simulator/iPhone; chỉnh vị trí UI, kiểu chữ, safe area và cảm giác pan/zoom theo quan sát.
+1. Kiểm chứng lớp dịch vụ, dự án, xe và âm thanh bằng UI Android/iOS. 0.4.6 đã tới menu trên iPhone 17 Simulator, nhưng automation bấm trong màn game bị AXError; chưa xác nhận thao tác mobile. Template Simulator hiện chỉ có x86_64, không phải ARM64.
+2. Chơi đủ vòng trên mobile; kiểm tra cảm ứng hai ngón, safe area và cảm giác pan/zoom/xây/sửa. Fixture macOS và headless không thay kết quả này.
 3. Chốt Apple Team ID, bundle ID, tên game và thiết bị/iOS tối thiểu; ký bản chạy máy và phân phối TestFlight.
 4. Kiểm chứng model dịch vụ mới, cân bằng giá/tăng trưởng và hoàn thiện phản hồi hình ảnh/âm thanh qua chơi thử.
-5. Hoàn thiện mở đất, nâng cấp tại chỗ và công cụ kéo đường hàng loạt theo mốc P3. Hiện đặt từng ô và toàn bộ khu đất đã có sẵn.
+5. Mở đất, nâng cấp, kéo đường và di chuyển đã có ở 0.4.2–0.4.4; mốc E có code ở 0.4.6. Mốc F đã bắt đầu ở 0.4.7; còn cân bằng, nghiệm thu lựa chọn đầu tư và đo giới hạn render trên thiết bị.
 6. Kiểm chứng hướng dẫn mới với người chơi, bổ sung minh họa theo chỗ mắc; hoàn thiện âm thanh/cài đặt, bản địa hóa và kiểm thử rộng hơn.
 7. Đo FPS, RAM và nhiệt trên iPhone mục tiêu; chưa có số đo thực nên chưa chốt renderer hoặc ngân sách hiệu năng cuối cùng.
 8. Hồ sơ store, icon/ảnh chụp, chính sách dữ liệu, giấy phép, rà privacy manifest và kiểm tra release trước khi gửi Apple.
@@ -145,7 +220,7 @@ Các số kiểm tra 64/79 và bản V2 phía dưới là các mốc trước đ
 - Save mới là `user://city-v1.json`; file `.res` cũ được giữ nguyên và không tự nạp. Bản đồ mẫu đi kèm vẫn được đọc từ nguồn trong project.
 - Giá công trình đã đổi để thử vòng kinh tế; tài nguyên có thể chỉnh trong `structures/*.tres`.
 - Renderer mobile được khai báo cho bản mobile để thử nghiệm; cần đo thực trước khi chốt. Desktop vẫn giữ cấu hình gốc.
-- Chưa khởi tạo/commit Git trong phiên này; thư mục ban đầu không có repo và môi trường quản lý quyền riêng cho `.git`.
+- Repo Git hiện đã có; mốc 0.4.4 ở commit `67f7071`. Ghi nhận “chưa có Git” trong kế hoạch gốc là hiện trạng lúc khảo sát ban đầu.
 
 ## Mốc kế hoạch
 

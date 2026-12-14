@@ -12,7 +12,23 @@ Tiếp theo đã triển khai [bước 3 — Sandbox và ô lưu riêng 0.4.3](S
 
 Đã bổ sung [bước 4 — nâng cấp nhà và mở đất 0.4.4](DEVELOPMENT_STAGE_D.md): A → D giữ ô/hướng, chiến dịch mới 16 → 24 → 32, save cũ giữ đất đầy đủ. Các bảng đánh giá bên dưới là ảnh chụp phạm vi tại thời điểm khảo sát; trạng thái mới nhất xem [báo cáo triển khai](IMPLEMENTATION_STATUS.md). Còn chơi thử để cân bằng và nghiệm thu lựa chọn đầu tư của mốc D.
 
+Ngày 14/12 bổ sung [bản đồ dịch vụ 0.4.5](SERVICE_LAYERS.md), hoàn thiện phần chức năng lớp dịch vụ còn thiếu của mốc C: đường, điện/nước và công viên có ký hiệu trên bản đồ, lý do ở nhà được chọn và vùng phục vụ đúng luật. Giữ schema 4. Mốc E (người/xe/âm thanh/dự án) là phần tiếp theo; không đánh dấu nghiệm thu C/D trước khi có chơi thử và kiểm chứng mobile.
+
+Tiếp theo đã có [mốc E — thành phố có sức sống 0.4.6](LIFE_STAGE_E.md): tối đa 6 xe trên mạng đường, nhóm sinh hoạt tối đa 4 người, dự án bố trí đài phun nước gần 3 nhà và phản hồi/cài đặt âm thanh. Mốc F là phần kiểm chứng/phân phối tiếp theo; E chưa được nghiệm thu FPS, thiết bị thật hoặc chơi thử chỉ từ các kiểm tra kỹ thuật.
+
+[Mốc F đang thực hiện ở 0.4.7](QA_STAGE_F.md): sửa preview Xây/Bán khi gián đoạn, 567 kiểm tra với 900 giây mô phỏng/ba lần mở lại, kiểm tra gói xuất và menu iOS Simulator. Chưa có phiên chơi bằng tay/hiệu năng trên thiết bị thật hoặc TestFlight; không đánh dấu F đã qua chỉ từ kết quả này.
+
+[0.4.8 tiếp tục QA tương tác](INTERACTION_QA.md): hộp xác nhận tạm dừng và chỉ chấp nhận một lần, chặn cử chỉ vắt qua HUD, kiểm tra đầy 1.024 ô. 599 kiểm tra đạt; Android QA mới trong workspace boot/cài APK được nhưng vẫn gặp Process system không phản hồi. Chơi thử/thiết bị thật còn mở.
+
 ## 1. Bằng chứng và giới hạn
+
+Android 0.4.9 tiếp tục có [versionCode 14 sửa tài nguyên APK](ANDROID_RESOURCE_QA.md): đủ 70 file được tham chiếu, chữ ký/căn chỉnh qua kiểm tra, thêm tám ca đóng gói. Gameplay giữ nguyên; mốc F vẫn cần thiết bị thật và chơi thử.
+
+Ngày 15/12 có [luồng gợi ý đầu tư 0.4.9](GROWTH_CHOICES.md): chạm mục tiêu để so phương án nâng nhà/xây thêm/mở đất bằng giá và preview thật; ưu tiên khôi phục dịch vụ đang thiếu. 685 kiểm tra đạt. Đây là cải thiện khả năng tìm thấy lựa chọn của mốc D, chưa thay cho nghiệm thu người mới hoặc cân bằng.
+
+[Kiểm chứng hai tuyến đầu tư](INVESTMENT_QA.md) đã bổ sung: nâng cấp 4 nhà trong đất 16 × 16 và mua đất 24 × 24/xây 13 nhà, đều đạt 200 dân/12 mục tiêu từ cùng checkpoint kiếm được. Source có 638 kiểm tra đạt; vẫn cần người mới tự tìm và đánh giá lựa chọn, chưa nghiệm thu cân bằng C/D.
+
+Ngày 14/12 bổ sung [bài đo workload của mốc F](PERFORMANCE_QA.md): ba cảnh render, 900 mẫu và số liệu allocator/draw call. Source có 604 kiểm tra đạt. Chưa coi workload đồng bộ trên Mac là FPS/hiệu năng mobile; phiên bản game vẫn 0.4.8.
 
 - Chức năng đối thủ lấy từ nhà phát triển, hướng dẫn chính thức và mô tả do nhà phát triển đăng trên cửa hàng. Có nguồn ngay trong bảng.
 - Chưa trực tiếp chơi và đo đầy đủ bảy sản phẩm; nhận định về độ vui, phạm vi phù hợp và rủi ro triển khai là phân tích của bản báo cáo.

@@ -11,7 +11,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
+
+from android_packaging import missing_files, referenced_files, restore_themed_icon
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
@@ -87,6 +90,7 @@ def doctor(engine: Path, template: Path) -> None:
 
 
 def check(engine: Path) -> None:
+    run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"], "python-tests", timeout=60)
     run([str(engine), "--headless", "--path", str(ROOT), "--log-file",
          str(REPORTS / "import-engine.log"), "--import"], "import")
     output = run([str(engine), "--headless", "--path", str(ROOT), "--log-file",
@@ -97,6 +101,47 @@ def check(engine: Path) -> None:
     print(summary.group(0))
     run([str(engine), "--headless", "--path", str(ROOT), "--log-file",
          str(REPORTS / "boot-engine.log"), "--quit-after", "10"], "boot")
+
+
+def audit_pack(engine: Path, pack: Path) -> None:
+    if not pack.is_file():
+        raise RuntimeError(f"Không tìm thấy PCK: {pack}")
+    matched = re.search(r'^config/version="([^"]+)"$', (ROOT / "project.godot").read_text(), flags=re.MULTILINE)
+    if not matched:
+        raise RuntimeError("Project thiếu version để đối chiếu payload.")
+    # Empty project root: source files must not satisfy missing exported resources.
+    with tempfile.TemporaryDirectory(prefix="audit-runtime-", dir=BUILD) as temporary:
+        output = run([str(engine), "--headless", "--path", temporary, "--main-pack", str(pack.resolve()),
+                      "--script", str(ROOT / "tests/audit_export.gd"), "--log-file", str(REPORTS / "audit-pack-engine.log"),
+                      "--", "--expected-version=" + matched.group(1)], "audit-pack", timeout=60)
+        if "CITY EXPORT AUDIT: PASS" not in output:
+            raise RuntimeError("Payload chưa qua kiểm tra nội dung export.")
+        run([str(engine), "--headless", "--path", temporary, "--main-pack", str(pack.resolve()),
+             "--log-file", str(REPORTS / "packaged-boot-engine.log"), "--quit-after", "10"], "packaged-boot", timeout=60)
+
+
+def benchmark(engine: Path, frames: int) -> None:
+    if not 60 <= frames <= 1800:
+        raise RuntimeError("benchmark cần --frames từ 60 đến 1800.")
+    run([str(engine), "--headless", "--path", str(ROOT), "--log-file",
+         str(REPORTS / "import-engine.log"), "--import"], "import")
+    directory = BUILD / "evidence/performance" / f"run-{time.time_ns()}"
+    output = run([str(engine), "--path", str(ROOT), "--rendering-method", "gl_compatibility",
+                  "--disable-render-loop", "--log-file", str(REPORTS / "benchmark-engine.log"),
+                  "res://scenes/performance_review.tscn", "--", f"--report-dir={directory}",
+                  f"--frames={frames}"], "benchmark", timeout=300)
+    if "CITY BENCHMARK: COMPLETE" not in output:
+        raise RuntimeError("Benchmark chưa hoàn tất; không dùng kết quả dở dang.")
+    report = json.loads((directory / "report.json").read_text())
+    scenarios = report.get("scenarios", [])
+    if len(scenarios) != 3 or any(s.get("samples") != frames or s.get("render_objects_peak_sampled", 0) <= 0
+                                  or len(s.get("raw_samples_ms", [])) != frames for s in scenarios):
+        raise RuntimeError("Báo cáo benchmark thiếu mẫu hoặc không có render thật.")
+    for scenario in scenarios:
+        print(f"{scenario['name']}: p50 {scenario['p50_ms']:.2f} ms; "
+              f"p95 {scenario['p95_ms']:.2f} ms; max {scenario['max_ms']:.2f} ms")
+    print(f"Báo cáo: {directory / 'report.json'}")
+    print("Đây là chi phí update/render đồng bộ; chưa đo FPS hiển thị, RAM tiến trình hoặc nhiệt điện thoại.")
 
 
 def prepare_template(archive: Path) -> None:
@@ -134,7 +179,7 @@ def android_paths(sdk: str | None, java: str | None) -> tuple[Path, Path]:
     return sdk_path, Path(java_path or "/missing-java-sdk").expanduser().resolve()
 
 
-def update_options(preset: str, index: int, values: dict[str, str]) -> str:
+def update_options(preset: str, index: int, values: dict[str, str | bool]) -> str:
     section = re.search(rf"(\[preset\.{index}\.options\]\n)(.*?)(?=\n\[preset\.|\Z)",
                         preset, flags=re.DOTALL)
     if not section:
@@ -158,6 +203,39 @@ def stage_source(staging: Path) -> None:
             shutil.copytree(source, staging / source.name)
         else:
             shutil.copy2(source, staging / source.name)
+
+
+def android_tool(sdk: Path, name: str) -> Path:
+    candidates = sorted((sdk / "build-tools").glob("*/" + name),
+                        key=lambda path: tuple(int(n) for n in re.findall(r"\d+", path.parent.name)))
+    if not candidates:
+        raise RuntimeError("Android SDK thiếu " + name)
+    return candidates[-1]
+
+
+def audit_android(apk: Path, sdk: Path) -> dict:
+    if not apk.is_file():
+        raise RuntimeError(f"Không tìm thấy APK: {apk}")
+    aapt = android_tool(sdk, "aapt2")
+    resources = run([str(aapt), "dump", "resources", str(apk)], "android-resource-table")
+    missing = missing_files(apk, resources)
+    if missing:
+        raise RuntimeError("APK tham chiếu file tài nguyên không tồn tại: " + ", ".join(sorted(missing)))
+    badging = run([str(aapt), "dump", "badging", str(apk)], "android-badging")
+    if "no such path exists" in badging:
+        raise RuntimeError("aapt2 phát hiện tài nguyên APK bị thiếu; xem android-badging.log")
+    package = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging, re.MULTILINE)
+    if not package:
+        raise RuntimeError("Không đọc được package/version của APK.")
+    for icon in ["icon.xml", "themed_icon.xml"]:
+        run([str(aapt), "dump", "xmltree", str(apk), "--file", "res/mipmap-anydpi-v26/" + icon],
+            "android-" + icon.removesuffix(".xml"))
+    report = {"package": package.group(1), "version_code": int(package.group(2)),
+              "version_name": package.group(3), "resource_files": len(referenced_files(resources)),
+              "missing_resource_files": [], "icon_binary_xml_valid": True}
+    (REPORTS / "android-resource-audit.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(f"ANDROID RESOURCE CHECK: PASS · {report['resource_files']} resource files")
+    return report
 
 
 def export_android(engine: Path, template: Path, package: str, sdk: Path, java: Path) -> None:
@@ -193,29 +271,55 @@ def export_android(engine: Path, template: Path, package: str, sdk: Path, java: 
              "-dname", "CN=Android Debug,O=Android,C=US", "-keyalg", "RSA", "-keysize", "2048",
              "-validity", "10000", "-noprompt"], "android-debug-key")
     with tempfile.TemporaryDirectory(prefix="android-source-", dir=BUILD) as temporary:
-        staging = Path(temporary)
+        workspace = Path(temporary)
+        staging = workspace / "source"
+        staging.mkdir()
         stage_source(staging)
         preset = update_options((staging / "export_presets.cfg").read_text(), 3, {
             "package/unique_name": package, "custom_template/debug": str(template),
+            "package/signed": False,
             "keystore/debug": str(keystore), "keystore/debug_user": "androiddebugkey",
             "keystore/debug_password": "android",
         })
         (staging / "export_presets.cfg").write_text(preset)
         destination = BUILD / "android/CityBuilder-debug.apk"
         destination.parent.mkdir(parents=True, exist_ok=True)
+        unsigned = workspace / "export-unsigned.apk"
+        repaired = workspace / "resource-complete.apk"
+        aligned = workspace / "aligned.apk"
+        signed = workspace / "signed.apk"
         run([str(engine), "--headless", "--path", str(staging), "--log-file",
-             str(REPORTS / "android-export-engine.log"), "--export-debug", "Android", str(destination)],
+             str(REPORTS / "android-export-engine.log"), "--export-debug", "Android", str(unsigned)],
             "export-android", timeout=300)
-        with zipfile.ZipFile(destination) as apk:
+        with zipfile.ZipFile(unsigned) as apk:
             required = {"AndroidManifest.xml", "classes.dex", "lib/arm64-v8a/libgodot_android.so"}
             if not required.issubset(apk.namelist()):
                 raise RuntimeError("APK thiếu manifest, DEX hoặc thư viện ARM64.")
-        tools = sorted((sdk / "build-tools").glob("*/apksigner"),
-                       key=lambda path: tuple(int(n) for n in re.findall(r"\d+", path.parent.name)))
-        if not tools:
-            raise RuntimeError("Android SDK thiếu apksigner.")
-        run([str(java / "bin/java"), "-jar", str(tools[-1].parent / "lib/apksigner.jar"),
-             "verify", "--verbose", str(destination)], "android-signature")
+            fixtures = [name for name in apk.namelist()
+                        if "/tests/" in name or re.search(r"/[^/]*_review\.(?:tscn|gd|gdc)(?:\.remap)?$", name)]
+            if fixtures:
+                raise RuntimeError("APK còn chứa fixture kiểm thử: " + ", ".join(fixtures[:5]))
+        aapt = android_tool(sdk, "aapt2")
+        resources = run([str(aapt), "dump", "resources", str(unsigned)], "android-export-resource-table")
+        template_resources = run([str(aapt), "dump", "resources", str(template)], "android-template-resource-table")
+        restored = restore_themed_icon(unsigned, template, repaired, resources, template_resources)
+        print("Android themed icon XML: " + ("restored from matching template before signing" if restored else "already complete"))
+        zipalign = aapt.parent / "zipalign"
+        signer = aapt.parent / "lib/apksigner.jar"
+        if not zipalign.is_file() or not signer.is_file():
+            raise RuntimeError("Android build-tools thiếu zipalign/apksigner.")
+        run([str(zipalign), "-P", "16", "-f", "4", str(repaired), str(aligned)], "android-align")
+        run([str(java / "bin/java"), "-jar", str(signer), "sign", "--ks", str(keystore),
+             "--ks-key-alias", "androiddebugkey", "--ks-pass", "pass:android", "--key-pass", "pass:android",
+             "--out", str(signed), str(aligned)], "android-sign")
+        run([str(java / "bin/java"), "-jar", str(signer), "verify", "--verbose", str(signed)], "android-signature")
+        run([str(zipalign), "-c", "-P", "16", "4", str(signed)], "android-alignment")
+        report = audit_android(signed, sdk)
+        expected_code = re.search(r"^version/code=(\d+)$", preset, re.MULTILINE)
+        expected_name = re.search(r'^version/name="([^"]+)"$', preset, re.MULTILINE)
+        if not expected_code or not expected_name or report["version_code"] != int(expected_code.group(1)) or report["version_name"] != expected_name.group(1) or report["package"] != package:
+            raise RuntimeError("APK package/version không khớp preset; giữ lại artifact trước đó.")
+        shutil.copy2(signed, destination)
     print(f"APK cài thử: {destination} (debug signing; chưa dành cho Google Play).")
 
 
@@ -257,6 +361,7 @@ def export_ios(engine: Path, template: Path, team: str, bundle: str, unsigned: b
     # the requested .zip path. Require the actual project and game payload.
     if not (project / "project.pbxproj").is_file() or not destination.with_suffix(".pck").is_file():
         raise RuntimeError("Export không tạo project Xcode/payload dự kiến. Kiểm tra log.")
+    audit_pack(engine, destination.with_suffix(".pck"))
     print(f"Project iOS: {project}. Tiếp theo mở Xcode và chọn đích kiểm tra.")
     if unsigned:
         print("Đây là project kiểm tra biên dịch với bundle ID prototype; chưa có signing để cài iPhone/phân phối.")
@@ -291,8 +396,11 @@ def compile_ios(sdk: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["doctor", "check", "prepare-template", "export-android", "export-ios", "compile-ios"])
+    parser.add_argument("command", choices=["doctor", "check", "benchmark", "audit-pack", "audit-android", "prepare-template", "export-android", "export-ios", "compile-ios"])
     parser.add_argument("--godot")
+    parser.add_argument("--frames", type=int, default=300, help="Số mẫu mỗi cảnh benchmark, 60–1800 (mặc định 300)")
+    parser.add_argument("--pack", type=Path, help="PCK đã export để kiểm tra version, gameplay và loại trừ fixture")
+    parser.add_argument("--apk", type=Path, help="APK cần audit tài nguyên, mặc định build/android/CityBuilder-debug.apk")
     parser.add_argument("--template", help="Đường dẫn ios.zip của Godot 4.6 stable")
     parser.add_argument("--archive", type=Path, help="Bộ export_templates.tpz chính thức")
     parser.add_argument("--team-id", default=os.environ.get("CITY_APPLE_TEAM_ID", ""))
@@ -305,6 +413,10 @@ def main() -> int:
     parser.add_argument("--sdk", choices=["iphonesimulator", "iphoneos"], default="iphonesimulator")
     args = parser.parse_args()
     try:
+        if args.command == "audit-android":
+            sdk, _ = android_paths(args.android_sdk, args.java_sdk)
+            audit_android((args.apk or BUILD / "android/CityBuilder-debug.apk").resolve(), sdk)
+            return 0
         if args.command == "prepare-template":
             if not args.archive:
                 parser.error("prepare-template cần --archive /đường/dẫn/export_templates.tpz")
@@ -322,6 +434,12 @@ def main() -> int:
             doctor(engine, template)
         elif args.command == "check":
             check(engine)
+        elif args.command == "benchmark":
+            benchmark(engine, args.frames)
+        elif args.command == "audit-pack":
+            if not args.pack:
+                parser.error("audit-pack cần --pack /đường/dẫn/CityBuilder.pck")
+            audit_pack(engine, args.pack)
         elif args.command == "export-android":
             sdk, java = android_paths(args.android_sdk, args.java_sdk)
             export_android(engine, template_path(args.android_template, "android_debug.apk"), args.package_id, sdk, java)

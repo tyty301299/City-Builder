@@ -31,6 +31,9 @@ static func suggest(map: DataMap, economy: CityEconomy, catalog: Array[Structure
 		_:
 			goal = 50 if str(objective.rule) == "neighborhood" else (100 if str(objective.rule) == "district" else 200)
 			kind = _growth_kind(map, economy, goal, 0 if goal == 50 else 80)
+	# Repair a current utility deficit before suggesting more housing capacity.
+	if str(objective.rule) in ["neighbors", "neighborhood", "district", "capacity", "town"] and economy.target_population < economy.housing_capacity:
+		kind = CityEconomy.POWER if economy.power < economy.housing_capacity else CityEconomy.WATER
 	if kind == -1:
 		return {"message": "Thành phố đang đón cư dân: %d/%d. Có thể chỉnh trang trong lúc chờ." % [map.population, goal]}
 	if kind == -2:

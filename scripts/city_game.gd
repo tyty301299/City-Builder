@@ -12,19 +12,25 @@ var _slots: CitySlots
 var _plot_material: ShaderMaterial
 var _land_camera: Dictionary = {}
 var _previous_edit_mode: int = 0
+var service_overlay: CityServiceOverlay
+var _project_map_id: int = 0
+var _project_complete: bool = false
+var _project_placement: bool = false
 
 
 func _ready() -> void:
 	_plot_material = (($Ground.mesh as PlaneMesh).material as ShaderMaterial).duplicate() as ShaderMaterial
 	$Ground.material_override = _plot_material
 	if DisplayServer.get_name() != "headless":
-		get_window().title = str(ProjectSettings.get_setting("application/config/name")) + " · " + str(ProjectSettings.get_setting("application/config/version", "0.4.4"))
-		$AudioStreamPlayer.play()
+		get_window().title = str(ProjectSettings.get_setting("application/config/name")) + " · " + str(ProjectSettings.get_setting("application/config/version", "0.4.9"))
 	for argument: String in OS.get_cmdline_user_args():
 		if argument.begins_with("--save-dir="):
 			builder.save_path = argument.trim_prefix("--save-dir=").path_join("city-v1.json")
 	_slots = CitySlots.new(builder.save_path)
 	hud.initialize(builder.structures)
+	service_overlay = CityServiceOverlay.new()
+	add_child(service_overlay)
+	service_overlay.configure(builder.gridmap.mesh_library, builder.structures.size())
 	var preferences := ConfigFile.new()
 	if preferences.load(builder.save_path.get_base_dir().path_join("preferences.cfg")) == OK:
 		var reduced: Variant = preferences.get_value("accessibility", "reduced_motion", false)
@@ -32,7 +38,11 @@ func _ready() -> void:
 		var last_mode: Variant = preferences.get_value("play", "last_mode", "campaign")
 		if last_mode is String and CitySlots.MODES.has(last_mode):
 			hud.select_play_mode(last_mode)
+		var sound_enabled: Variant = preferences.get_value("audio", "enabled", true)
+		Audio.enabled = sound_enabled if sound_enabled is bool else true
 	hud._motion_toggle.set_pressed_no_signal(builder.feedback.reduced_motion)
+	hud._sound_toggle.set_pressed_no_signal(Audio.enabled)
+	$AudioStreamPlayer.stream_paused = true
 	builder.life.reduced_motion = builder.feedback.reduced_motion
 	view.world_tapped.connect(builder.preview_at_screen)
 	view.framing_requested.connect(_action.bind("camera_center"))
@@ -42,10 +52,13 @@ func _ready() -> void:
 	hud.structure_selected.connect(builder.select_structure)
 	hud.action_requested.connect(_action)
 	hud.scenic_changed.connect(_on_scenic_changed)
+	hud.service_layer_changed.connect(_on_service_layer_changed)
+	hud.confirmation_changed.connect(_on_confirmation_changed)
 	builder.changed.connect(_refresh)
 	builder.selection_changed.connect(_refresh)
 	builder.notice.connect(hud.show_notice)
 	builder.slot_action_requested.connect(_action)
+	builder.placement_committed.connect(_on_placement_committed)
 	_refresh()
 	_open_menu()
 	_show_menu_city()
@@ -73,12 +86,34 @@ func _show_menu_city() -> void:
 func _on_scenic_changed(enabled: bool) -> void:
 	builder.life.set_markers_visible(not enabled)
 	$CityEntrance.visible = not enabled
+	if is_instance_valid(service_overlay):
+		service_overlay.visible = not enabled and not hud._service_layer.is_empty()
+
+
+func _on_service_layer_changed(layer: String) -> void:
+	service_overlay.visible = not layer.is_empty()
+	builder.life.set_markers_visible(layer.is_empty() and not hud._scenic)
+
+
+func _on_placement_committed(_cell: Vector2i, item: int) -> void:
+	if _project_placement and builder.structures[item].resource_path.get_file().get_basename() == CityNeighborhood.FOUNTAIN_ID:
+		_project_placement = false
+		builder.cancel_selection()
+
+
+func _on_confirmation_changed(enabled: bool) -> void:
+	if enabled:
+		builder.cancel_selection()
+		view.reset_gestures()
+	_sync_activity()
 
 
 func _refresh() -> void:
 	if _previous_edit_mode == builder.Mode.EXPAND and builder.mode != builder.Mode.EXPAND:
 		_restore_land_camera()
 	_previous_edit_mode = builder.mode
+	if builder.mode != builder.Mode.BUILD or builder.structures[builder.index].resource_path.get_file().get_basename() != CityNeighborhood.FOUNTAIN_ID:
+		_project_placement = false
 	view.road_drawing = builder.mode == builder.Mode.ROAD
 	$Ground.visible = builder.mode != builder.Mode.VIEW
 	var expansion: Dictionary = CityDevelopment.expansion_plan(builder.map)
@@ -87,6 +122,25 @@ func _refresh() -> void:
 	var inspecting: bool = builder.mode == builder.Mode.VIEW and builder.has_selection and builder.gridmap.get_cell_item(builder.selected_cell) != -1
 	hud.update_city(builder.map.cash, builder.index, builder.mode, builder.selection_error(), inspecting, builder.map.is_creative())
 	hud.update_metrics(builder.map, builder.economy)
+	var state: DataMap = builder.snapshot()
+	if hud._growth_panel.visible:
+		var options: Array[Dictionary] = CityGrowthChoices.options(state, builder.economy, builder.structures)
+		if options.size() >= 2:
+			hud._growth_panel.update_options(options)
+		else:
+			hud.set_growth_visible(false)
+	var project: Dictionary = CityNeighborhood.report(state, builder.economy, builder.structures)
+	hud.update_neighborhood(project)
+	var map_id: int = builder.map.get_instance_id()
+	if _project_map_id == map_id and bool(project.complete) and not _project_complete and _started and not _menu_open and not _backgrounded:
+		Audio.cue("project")
+		builder.feedback.placed(project.cell)
+		hud.show_notice("Đã tạo góc sinh hoạt chung cho %d nhà" % project.homes)
+	_project_map_id = map_id
+	_project_complete = bool(project.complete)
+	if not hud._service_layer.is_empty():
+		service_overlay.update_view(hud._service_layer, state, builder.economy, builder.structures)
+	hud._service_summary.text = CityServiceView.summary(hud._service_layer, builder.economy)
 	if builder.mode == builder.Mode.ROAD:
 		hud.show_road_preview(builder.road_plan(), builder.selection_error())
 	elif builder.mode == builder.Mode.UPGRADE:
@@ -98,7 +152,15 @@ func _refresh() -> void:
 	if builder.mode == builder.Mode.VIEW and builder.has_selection:
 		var item: int = builder.gridmap.get_cell_item(builder.selected_cell)
 		if item != -1:
-			hud.show_inspection(item, builder.describe_selected(), builder.upgrade_plan())
+			var description: String = builder.describe_selected()
+			if not hud._service_layer.is_empty():
+				var cell := DataStructure.new()
+				cell.position = Vector2i(builder.selected_cell.x, builder.selected_cell.z)
+				cell.structure = item
+				var status: Dictionary = CityServiceView.describe(hud._service_layer, cell, builder.economy, builder.structures)
+				if not status.is_empty():
+					description = str(CityServiceView.NAMES[hud._service_layer]) + " · " + str(status.message)
+			hud.show_inspection(item, description, builder.upgrade_plan())
 	elif builder.mode == builder.Mode.DEMOLISH and builder.has_selection:
 		var item: int = builder.gridmap.get_cell_item(builder.selected_cell)
 		if item != -1:
@@ -109,19 +171,23 @@ func _refresh() -> void:
 
 func _open_menu() -> void:
 	_menu_open = true
+	hud.cancel_confirmation()
 	_story_open = false
 	hud.hide_story()
 	builder.input_enabled = false
 	builder.simulation_enabled = false
 	view.input_enabled = false
 	view.reset_gestures()
-	if builder.mode in [builder.Mode.ROAD, builder.Mode.MOVE, builder.Mode.UPGRADE, builder.Mode.EXPAND]:
+	if builder.mode != builder.Mode.VIEW:
 		builder.cancel_selection()
 	builder.life.active = false
 	builder.feedback.set_animation_active(false)
 	if _started:
 		hud.select_play_mode(builder.active_slot)
 	hud.show_menu(_started, builder.active_slot, _slots.availability())
+	service_overlay.update_view("", builder.map, builder.economy, builder.structures)
+	$AudioStreamPlayer.stream_paused = true
+	Audio.clear()
 
 
 func _start() -> void:
@@ -137,7 +203,11 @@ func _start() -> void:
 
 
 func _sync_activity() -> void:
-	var active: bool = _started and not _menu_open and not _story_open and not _backgrounded
+	var active: bool = _started and not _menu_open and not _story_open and not _backgrounded and not hud._dialog.visible
+	Audio.set_suspended(_backgrounded)
+	if active and Audio.enabled and DisplayServer.get_name() != "headless" and not $AudioStreamPlayer.playing:
+		$AudioStreamPlayer.play()
+	$AudioStreamPlayer.stream_paused = not active or not Audio.enabled
 	builder.input_enabled = active
 	builder.simulation_enabled = active
 	view.input_enabled = active
@@ -149,18 +219,55 @@ func _sync_activity() -> void:
 
 
 func _check_story() -> void:
-	if not _started or _menu_open or _story_open:
+	if not _started or _menu_open or _story_open or hud._dialog.visible:
 		return
 	var story: Dictionary = CityScenario.next_story(builder.map)
 	if story.is_empty():
 		return
 	_story_open = true
+	hud.set_service_layer("")
+	service_overlay.visible = false
 	_sync_activity()
 	hud.show_story(story)
 
 
 func _action(action: String) -> void:
+	if hud._dialog.visible and action != "menu":
+		return
 	if _story_open and action not in ["story_continue", "story_pause"]:
+		return
+	if action.begins_with("growth_"):
+		_choose_growth(action.trim_prefix("growth_"))
+		return
+	if action in ["neighborhood", "project_close", "project_place"]:
+		if not _started or _menu_open or _backgrounded or builder.mode != builder.Mode.VIEW:
+			return
+		if action != "project_place":
+			hud.set_project_visible(action == "neighborhood" and not hud._project_panel.visible)
+			return
+		var suggestion: Dictionary = CityNeighborhood.suggest(builder.snapshot(), builder.economy, builder.structures)
+		if suggestion.has("index"):
+			_project_placement = true
+			builder.show_suggestion(int(suggestion.index), suggestion.cell)
+			view.focus_cell(suggestion.cell, builder.feedback.reduced_motion)
+		elif bool(suggestion.get("inspect", false)):
+			builder.selected_cell = Vector3i(suggestion.cell.x, 0, suggestion.cell.y)
+			builder.has_selection = true
+			builder.selection_changed.emit()
+			view.focus_cell(suggestion.cell, builder.feedback.reduced_motion)
+		else:
+			hud.show_notice(str(suggestion.get("message", "Chưa có vị trí phù hợp.")))
+		return
+	if action == "services" or action.begins_with("service_"):
+		if not _started or _menu_open or _backgrounded or builder.mode != builder.Mode.VIEW:
+			return
+		var layer: String = "roads" if action == "services" else action.trim_prefix("service_")
+		if layer == "close" or (action == "services" and not hud._service_layer.is_empty()):
+			layer = ""
+		if layer.is_empty() or CityServiceView.LAYERS.has(layer):
+			hud.set_service_layer(layer)
+			builder.life.set_markers_visible(layer.is_empty())
+			_refresh()
 		return
 	for prefix: String in ["new_", "create_", "open_"]:
 		if action.begins_with(prefix) and CitySlots.MODES.has(action.trim_prefix(prefix)):
@@ -171,6 +278,15 @@ func _action(action: String) -> void:
 				_enter_city(play_mode, prefix == "create_")
 			return
 	match action:
+		"toggle_sound":
+			Audio.enabled = hud._sound_toggle.button_pressed
+			$AudioStreamPlayer.stream_paused = not Audio.enabled or not _started or _menu_open or _story_open or _backgrounded
+			var preferences := ConfigFile.new()
+			preferences.load(_preferences_path())
+			preferences.set_value("audio", "enabled", Audio.enabled)
+			DirAccess.make_dir_recursive_absolute(_preferences_path().get_base_dir())
+			if preferences.save(_preferences_path()) != OK:
+				hud.show_notice("Chưa lưu được cài đặt âm thanh.")
 		"toggle_motion":
 			builder.feedback.reduced_motion = hud._motion_toggle.button_pressed
 			builder.life.reduced_motion = builder.feedback.reduced_motion
@@ -195,6 +311,11 @@ func _action(action: String) -> void:
 		"mission":
 			if builder.map.is_creative():
 				hud._toggle_details()
+				return
+			var options: Array[Dictionary] = CityGrowthChoices.options(builder.snapshot(), builder.economy, builder.structures)
+			if options.size() >= 2 and _started and not _menu_open and not _backgrounded:
+				builder.cancel_selection()
+				hud.show_growth(options)
 				return
 			var suggestion: Dictionary = CityGuide.suggest(builder.snapshot(), builder.economy, builder.structures)
 			if suggestion.has("index"):
@@ -231,6 +352,37 @@ func _action(action: String) -> void:
 		"new_confirmed": _enter_city("campaign", true)
 		"sample": _request_new_city("showcase")
 		"sample_confirmed": _enter_city("showcase", true)
+
+
+func _choose_growth(kind: String) -> void:
+	if not _started or _menu_open or _backgrounded or builder.mode != builder.Mode.VIEW or not hud._growth_panel.visible:
+		return
+	if kind == "close":
+		hud.set_growth_visible(false)
+		return
+	var shown: Dictionary = {}
+	for option: Dictionary in hud._growth_panel.choices:
+		if option.kind == kind:
+			shown = option
+	if shown.is_empty():
+		return
+	var fresh: Array[Dictionary] = CityGrowthChoices.options(builder.snapshot(), builder.economy, builder.structures)
+	if not fresh.has(shown):
+		_refresh()
+		hud.show_notice("Thành phố đã thay đổi. Hãy xem lại phương án.")
+		return
+	hud.set_growth_visible(false)
+	match kind:
+		"build":
+			builder.show_suggestion(int(shown.index), shown.cell)
+			view.focus_cell(shown.cell, builder.feedback.reduced_motion)
+		"upgrade":
+			builder.selected_cell = Vector3i(shown.cell.x, 0, shown.cell.y)
+			builder.has_selection = true
+			builder.begin_upgrade()
+			view.focus_cell(shown.cell, builder.feedback.reduced_motion)
+		"land":
+			_action("land")
 
 
 func _request_new_city(play_mode: String) -> void:
@@ -275,8 +427,14 @@ func _notification(what: int) -> void:
 		return
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_backgrounded = true
+		hud.cancel_confirmation()
+		Audio.set_suspended(true)
+		$AudioStreamPlayer.stream_paused = true
+		hud.set_project_visible(false)
+		hud.set_service_layer("")
+		service_overlay.visible = false
 		view.reset_gestures()
-		if builder.mode in [builder.Mode.ROAD, builder.Mode.MOVE, builder.Mode.UPGRADE, builder.Mode.EXPAND]:
+		if builder.mode != builder.Mode.VIEW:
 			builder.cancel_selection()
 		builder.simulation_enabled = false
 		builder.input_enabled = false
@@ -290,6 +448,12 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
 		builder._autosave()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if hud._dialog.visible:
+			hud.cancel_confirmation()
+			return
+		if hud._growth_panel.visible:
+			hud.set_growth_visible(false)
+			return
 		if _started and not _menu_open:
 			builder._autosave()
 			_open_menu()

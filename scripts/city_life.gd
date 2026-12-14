@@ -5,15 +5,24 @@ extends Node3D
 const RESIDENT: PackedScene = preload("res://models/resident.tscn")
 const MAX_RESIDENTS: int = 12
 const MAX_MARKERS: int = 16
+const MAX_GATHERING: int = 4
 const DIRECTIONS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
 const SHIRTS: Array[Color] = [Color("347d78"), Color("c56848"), Color("d4b052"), Color("7184a5")]
 
-var active: bool = false
-var reduced_motion: bool = false
+var active: bool = false:
+	set(value):
+		active = value
+		traffic.active = value
+var reduced_motion: bool = false:
+	set(value):
+		reduced_motion = value
+		traffic.reduced_motion = value
+var traffic := CityTraffic.new()
 var walkers: Array[Dictionary] = []
 var warning_cells: Dictionary = {}
 var _people := Node3D.new()
 var _markers := Node3D.new()
+var _gathering := Node3D.new()
 var _state: DataMap
 var _economy: CityEconomy
 var _catalog: Array[Structure] = []
@@ -26,6 +35,8 @@ var _visible_population: int = 0
 func _ready() -> void:
 	add_child(_people)
 	add_child(_markers)
+	add_child(traffic)
+	add_child(_gathering)
 
 
 func configure(catalog: Array[Structure], library: MeshLibrary) -> void:
@@ -49,6 +60,7 @@ func rebuild(state: DataMap, economy: CityEconomy) -> void:
 	if previous_roads != _roads:
 		_clear(_people)
 		walkers.clear()
+	traffic.rebuild(economy, mini(state.population, economy.target_population))
 	_last_population = -1
 	update_population(state.population)
 
@@ -58,6 +70,7 @@ func update_population(population: int) -> void:
 		return
 	_visible_population = population
 	var supported: int = mini(population, _economy.target_population)
+	traffic.update_population(supported)
 	var desired: int = mini(MAX_RESIDENTS, ceili(supported / 12.0)) if _roads.size() > 1 else 0
 	while walkers.size() > desired:
 		var removed: Dictionary = walkers.pop_back()
@@ -68,6 +81,7 @@ func update_population(population: int) -> void:
 		_spawn(walkers.size())
 	if (population > 0) != (_last_population > 0) or _last_population < 0:
 		_refresh_markers()
+		_refresh_gathering(supported)
 	_last_population = population
 
 
@@ -136,6 +150,25 @@ func route_for(index: int) -> PackedVector3Array:
 	for i: int in range(route.size() - 2, -1, -1):
 		route.append(route[i])
 	return route
+
+
+func _refresh_gathering(supported: int) -> void:
+	_clear(_gathering)
+	if supported <= 0:
+		return
+	var project: Dictionary = CityNeighborhood.report(_state, _economy, _catalog)
+	if not bool(project.found) or int(project.homes) < CityNeighborhood.REQUIRED_HOMES:
+		return
+	var point: Vector2i = project.cell
+	var offsets: Array[Vector2] = [Vector2(-0.36, -0.36), Vector2(0.36, -0.36), Vector2(0.36, 0.36), Vector2(-0.36, 0.36)]
+	for i: int in range(MAX_GATHERING):
+		var node := RESIDENT.instantiate() as Node3D
+		_gathering.add_child(node)
+		node.position = Vector3(point.x + offsets[i].x, 0.065, point.y + offsets[i].y)
+		node.rotation.y = atan2(-offsets[i].x, -offsets[i].y)
+		var shirt := StandardMaterial3D.new()
+		shirt.albedo_color = SHIRTS[i % SHIRTS.size()]
+		(node.get_node("Body") as MeshInstance3D).material_override = shirt
 
 
 func _refresh_markers() -> void:

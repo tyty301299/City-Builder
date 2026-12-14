@@ -4,6 +4,8 @@ extends CanvasLayer
 signal structure_selected(index: int)
 signal action_requested(action: String)
 signal scenic_changed(enabled: bool)
+signal service_layer_changed(layer: String)
+signal confirmation_changed(enabled: bool)
 
 const PREVIEW = preload("res://scripts/structure_preview.gd")
 const NAMES: Dictionary = {
@@ -72,6 +74,7 @@ var _story_button: Button
 var _story_icon: TextureRect
 var _story_id: String = ""
 var _motion_toggle: CheckButton
+var _sound_toggle: CheckButton
 var _mission_category: int = 0
 var _mission_button: Button
 var _mission_rows: VBoxContainer
@@ -91,6 +94,15 @@ var _menu_caption: Label
 var _demolish: Button
 var _upgrade: Button
 var _land: Button
+var _service_panel: PanelContainer
+var _service_summary: Label
+var _service_layer: String = ""
+var _service_buttons: Dictionary[String, Button] = {}
+var _project_panel: PanelContainer
+var _project_status: Label
+var _project_action: Button
+var _project_note: Label
+var _growth_panel: CityGrowthPanel
 
 
 func _ready() -> void:
@@ -106,6 +118,12 @@ func _ready() -> void:
 	_build_bottom()
 	_build_mission()
 	_build_camera()
+	_build_service_panel()
+	_build_project_panel()
+	_growth_panel = CityGrowthPanel.new()
+	_growth_panel.names = NAMES
+	_growth_panel.choice_requested.connect(func(kind: String) -> void: action_requested.emit("growth_" + kind))
+	_safe.add_child(_growth_panel)
 	_scenic_exit = HUDTheme.button("Hiện giao diện", "menu")
 	_scenic_exit.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	_scenic_exit.offset_left = -220
@@ -135,12 +153,24 @@ func _ready() -> void:
 	_dialog.theme = _root.theme
 	_dialog.title = "Xác nhận"
 	_dialog.dialog_autowrap = true
+	# Keep the captured action until our confirmed handler closes the window.
+	_dialog.dialog_hide_on_ok = false
 	_dialog.get_ok_button().text = "Đồng ý"
 	_dialog.get_ok_button().theme_type_variation = "PrimaryButton"
 	_dialog.get_cancel_button().text = "Quay lại"
 	for button: Button in [_dialog.get_ok_button(), _dialog.get_cancel_button()]:
 		button.custom_minimum_size = Vector2(140, 84)
-	_dialog.confirmed.connect(func() -> void: action_requested.emit(_pending_action))
+	_dialog.confirmed.connect(func() -> void:
+		var action: String = _pending_action
+		_dialog.hide()
+		if not action.is_empty():
+			action_requested.emit(action)
+	)
+	_dialog.visibility_changed.connect(func() -> void:
+		if not _dialog.visible:
+			_pending_action = ""
+		confirmation_changed.emit(_dialog.visible)
+	)
 	add_child(_dialog)
 	get_viewport().size_changed.connect(_layout_safe_area)
 	_layout_safe_area()
@@ -186,12 +216,16 @@ func structure_name(index: int) -> String:
 
 
 func update_city(cash: int, index: int, mode: int, reason: String, inspecting: bool = false, creative: bool = false) -> void:
+	if mode != 0 or inspecting:
+		set_growth_visible(false)
 	if _scenic and mode != 0:
 		set_scenic(false)
 	_creative = creative
 	_cash.text = "Miễn phí" if creative else "$" + _number(cash)
 	_mode = mode
 	if mode != 0:
+		set_service_layer("")
+		set_project_visible(false)
 		if mode in [1, 3]:
 			_active_category = _category_for(_catalog[index].kind)
 		close_catalog()
@@ -317,6 +351,8 @@ func show_sale_preview(index: int) -> void:
 
 
 func show_menu(in_game: bool, active_mode: String, available: Dictionary) -> void:
+	set_project_visible(false)
+	set_service_layer("")
 	set_scenic(false)
 	_metrics_panel.hide()
 	_overlay.show()
@@ -360,12 +396,20 @@ func show_notice(message: String) -> void:
 
 
 func confirm_action(action: String, message: String) -> void:
+	set_growth_visible(false)
 	_pending_action = action
 	_dialog.dialog_text = message
 	_dialog.popup_centered(Vector2i(550, 250))
 
 
+func cancel_confirmation() -> void:
+	_pending_action = ""
+	_dialog.hide()
+
+
 func open_category(category: int) -> void:
+	set_project_visible(false)
+	set_service_layer("")
 	set_scenic(false)
 	_metrics_panel.hide()
 	_active_category = clampi(category, 0, CATEGORIES.size() - 1)
@@ -416,16 +460,19 @@ func _size_mission() -> void:
 		return
 	_mission_button.custom_minimum_size.y = 132
 	_mission_button.size.y = 132
-	_mission_button.visible = _mode == 0 and not _catalog_open and not _scenic and not _metrics_panel.visible and not _context.visible
+	_mission_button.visible = _mode == 0 and not _catalog_open and not _scenic and not _metrics_panel.visible and not _context.visible and _service_layer.is_empty() and not _project_panel.visible and (_growth_panel == null or not _growth_panel.visible)
 
 
 func _sync_toolbar() -> void:
 	if _dock_panel != null:
-		_dock_panel.visible = not _catalog_open and not _context.visible
+		_dock_panel.visible = not _catalog_open and not _context.visible and (_growth_panel == null or not _growth_panel.visible)
 	_size_mission()
 
 
 func _toggle_details() -> void:
+	set_growth_visible(false)
+	set_project_visible(false)
+	set_service_layer("")
 	_metrics_panel.visible = not _metrics_panel.visible
 	_size_mission()
 
@@ -436,6 +483,9 @@ func _hide_details() -> void:
 
 
 func set_scenic(enabled: bool) -> void:
+	set_growth_visible(false)
+	set_project_visible(false)
+	set_service_layer("")
 	_scenic = enabled
 	for name: String in ["Top", "Bottom", "CameraControls"]:
 		_safe.get_node(name).visible = not enabled
@@ -628,6 +678,8 @@ func _build_bottom() -> void:
 	tools.add_child(build_button)
 	_demolish = _action_button("Bán", "demolish", "bulldozer")
 	tools.add_child(_demolish)
+	tools.add_child(_action_button("Dịch vụ", "services", "services"))
+	tools.add_child(_action_button("Khu phố", "neighborhood", "park"))
 	var scenic_button: Button = HUDTheme.button("Ngắm phố", "city")
 	scenic_button.custom_minimum_size.x = 172
 	scenic_button.pressed.connect(set_scenic.bind(true))
@@ -706,6 +758,133 @@ func _build_camera() -> void:
 	column.add_child(_land)
 
 
+func _build_service_panel() -> void:
+	_service_panel = PanelContainer.new()
+	_service_panel.position = Vector2(0, 100)
+	_service_panel.custom_minimum_size.x = 490
+	_safe.add_child(_service_panel)
+	var rows := VBoxContainer.new()
+	_service_panel.add_child(rows)
+	var heading := HBoxContainer.new()
+	var title: Label = HUDTheme.label("Bản đồ dịch vụ", 23)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	heading.add_child(title)
+	var dismiss: Button = _action_button("", "service_close", "close")
+	dismiss.custom_minimum_size.x = 84
+	dismiss.tooltip_text = "Đóng bản đồ dịch vụ"
+	heading.add_child(dismiss)
+	rows.add_child(heading)
+	var tabs := HBoxContainer.new()
+	for layer: String in CityServiceView.LAYERS:
+		var button: Button = _action_button(str(CityServiceView.NAMES[layer]), "service_" + layer)
+		button.toggle_mode = true
+		button.custom_minimum_size.x = 100
+		_service_buttons[layer] = button
+		tabs.add_child(button)
+	rows.add_child(tabs)
+	_service_summary = HUDTheme.label("", 18)
+	_service_summary.custom_minimum_size.x = 450
+	_service_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rows.add_child(_service_summary)
+	var legend: Label = HUDTheme.label("✓ Đáp ứng    − Cần thêm    × Chưa nối/thiếu\n+ Nguồn phục vụ · Chạm công trình để xem chi tiết", 17, HUDTheme.MUTED)
+	rows.add_child(legend)
+	_service_panel.hide()
+
+
+func set_service_layer(layer: String) -> void:
+	set_growth_visible(false)
+	var changed: bool = layer != _service_layer
+	_service_layer = layer
+	if _service_panel == null:
+		return
+	_service_panel.visible = not layer.is_empty()
+	for id: String in _service_buttons:
+		_service_buttons[id].set_pressed_no_signal(id == layer)
+	if not layer.is_empty():
+		set_project_visible(false)
+		_metrics_panel.hide()
+		close_catalog()
+	_size_mission()
+	if changed:
+		service_layer_changed.emit(layer)
+
+
+func _build_project_panel() -> void:
+	_project_panel = PanelContainer.new()
+	_project_panel.position = Vector2(0, 100)
+	_project_panel.custom_minimum_size.x = 490
+	_safe.add_child(_project_panel)
+	var rows := VBoxContainer.new()
+	_project_panel.add_child(rows)
+	var heading := HBoxContainer.new()
+	var title: Label = HUDTheme.label("Góc sinh hoạt chung", 23)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	heading.add_child(title)
+	var dismiss: Button = _action_button("", "project_close", "close")
+	dismiss.custom_minimum_size.x = 84
+	heading.add_child(dismiss)
+	rows.add_child(heading)
+	var description: Label = HUDTheme.label("DỰ ÁN TÙY CHỌN\nĐặt đài phun nước cạnh đường nối, trong 3 ô theo cạnh lưới quanh ít nhất 3 nhà.", 18)
+	description.custom_minimum_size.x = 450
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rows.add_child(description)
+	_project_status = HUDTheme.label("", 20, HUDTheme.GREEN)
+	_project_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_project_status.custom_minimum_size.x = 450
+	rows.add_child(_project_status)
+	_project_note = HUDTheme.label("", 17, HUDTheme.MUTED)
+	_project_note.custom_minimum_size.x = 450
+	_project_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rows.add_child(_project_note)
+	_project_action = _action_button("Chọn vị trí", "project_place", "park", "PrimaryButton")
+	rows.add_child(_project_action)
+	_project_panel.hide()
+
+
+func set_project_visible(enabled: bool) -> void:
+	if enabled:
+		set_growth_visible(false)
+	if _project_panel == null:
+		return
+	_project_panel.visible = enabled
+	if enabled:
+		set_service_layer("")
+		_metrics_panel.hide()
+		close_catalog()
+	_size_mission()
+
+
+func update_neighborhood(project: Dictionary) -> void:
+	_project_action.disabled = not bool(project.unlocked)
+	_project_action.text = "Xem góc sinh hoạt" if bool(project.complete) else "Chọn vị trí"
+	_project_status.text = "%d/%d nhà được phục vụ" % [project.homes, project.required]
+	if not bool(project.unlocked):
+		_project_status.text = "Mở khi từng đạt 50 cư dân"
+	elif bool(project.complete):
+		_project_status.text = "Đã có góc sinh hoạt · %d nhà gần đài phun nước" % project.homes
+	var price: String = "Xây/vận hành miễn phí" if bool(project.creative) else "Xây $%d · Vận hành $%d/kỳ" % [project.price, project.upkeep]
+	_project_note.text = price + "\nTăng vùng công viên cho nhà gần đó. Cư dân tụ họp khi có người ở và hạ tầng hoạt động."
+	if bool(project.complete):
+		_project_note.text = "Bố cục hiện tại đã đạt. Di chuyển hoặc dỡ công trình sẽ tính lại.\n" + ("Đang có sinh hoạt minh họa." if bool(project.active) else "Chờ cư dân và hạ tầng để có sinh hoạt minh họa.")
+
+
+func show_growth(options: Array[Dictionary]) -> void:
+	set_scenic(false)
+	close_catalog()
+	_growth_panel.update_options(options)
+	_growth_panel.show()
+	_sync_toolbar()
+
+
+func set_growth_visible(enabled: bool) -> void:
+	if _growth_panel == null:
+		return
+	_growth_panel.visible = enabled
+	_sync_toolbar()
+
+
 func _build_menu() -> void:
 	_overlay = PanelContainer.new()
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -762,6 +941,12 @@ func _build_menu() -> void:
 	_motion_toggle.custom_minimum_size.y = 64
 	_motion_toggle.toggled.connect(func(_enabled: bool) -> void: action_requested.emit("toggle_motion"))
 	copy.add_child(_motion_toggle)
+	_sound_toggle = CheckButton.new()
+	_sound_toggle.text = "Âm thanh"
+	_sound_toggle.custom_minimum_size.y = 64
+	_sound_toggle.button_pressed = true
+	_sound_toggle.toggled.connect(func(_enabled: bool) -> void: action_requested.emit("toggle_sound"))
+	copy.add_child(_sound_toggle)
 
 
 func set_placement_advice(message: String) -> void:

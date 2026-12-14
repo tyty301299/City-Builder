@@ -4,6 +4,7 @@ signal changed
 signal selection_changed
 signal notice(message: String)
 signal slot_action_requested(action: String)
+signal placement_committed(cell: Vector2i, item: int)
 
 enum Mode { VIEW, BUILD, DEMOLISH, ROAD, MOVE, UPGRADE, EXPAND }
 
@@ -88,6 +89,7 @@ func _process(delta: float) -> void:
 		_advance_progress(settled)
 		if previous_population == 0 and map.population > 0:
 			feedback.arrivals(economy.connected_home_cells)
+			Audio.cue("arrivals")
 		_dirty = true
 		_update_selector()
 		changed.emit()
@@ -234,6 +236,9 @@ func confirm_selection() -> void:
 	if not reason.is_empty():
 		notice.emit(reason)
 		return
+	var single_build: bool = mode == Mode.BUILD
+	var built_cell := Vector2i(selected_cell.x, selected_cell.z)
+	var built_item: int = index
 	if mode == Mode.EXPAND:
 		var plan: Dictionary = CityDevelopment.expansion_plan(map)
 		map.cash -= int(plan.cost)
@@ -288,6 +293,8 @@ func confirm_selection() -> void:
 	_update_selector()
 	changed.emit()
 	selection_changed.emit()
+	if single_build:
+		placement_committed.emit(built_cell, built_item)
 
 
 func upgrade_plan() -> Dictionary:
@@ -622,6 +629,7 @@ func _rebuild_economy() -> void:
 func _advance_progress(settled: bool) -> void:
 	var reward: int = CityScenario.advance(map, economy, settled)
 	if reward > 0:
+		Audio.cue("objective")
 		notice.emit("Hoàn thành mục tiêu · +$%d" % reward)
 		_dirty = true
 		# Commit rewards before presenting their story, including on app interruption.

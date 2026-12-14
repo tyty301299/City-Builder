@@ -22,9 +22,12 @@ python3 scripts/build.py doctor
 
 ```sh
 python3 scripts/build.py export-android
+python3 scripts/build.py audit-android
 ```
 
-Đầu ra: `build/android/CityBuilder-debug.apk`, ký bằng khóa **debug** riêng tại `build/toolchain/android-debug.keystore`. Mật khẩu debug tiêu chuẩn `android`, alias `androiddebugkey`; đây không phải khóa phát hành. Helper chạy import, test game và boot trước khi xuất, rồi kiểm tra nội dung APK và chữ ký bằng `apksigner`. Không thay package ID của preset nguồn; các tùy chọn riêng được ghi trong staging tạm và tự dọn sau build.
+Đầu ra: `build/android/CityBuilder-debug.apk`, ký bằng khóa **debug** riêng tại `build/toolchain/android-debug.keystore`. Mật khẩu debug tiêu chuẩn `android`, alias `androiddebugkey`; đây không phải khóa phát hành. Helper chạy test Python, import, test game và boot, rồi xuất APK chưa ký trong staging. Bước đóng gói khôi phục XML icon bị Godot 4.6 bỏ sót khi resource ID khớp template, căn chỉnh ZIP, ký, kiểm tra chữ ký/alignment và audit tài nguyên/package/version trước khi bàn giao. Không thay package ID của preset nguồn; các tùy chọn riêng được ghi trong staging tạm và tự dọn sau build.
+
+[Chi tiết sửa tài nguyên Android](ANDROID_RESOURCE_QA.md). `audit-android --apk /duong/dan/file.apk` có thể kiểm tra riêng APK; lỗi tham chiếu file thiếu làm lệnh thất bại, không chỉ ghi cảnh báo. Android hiện là **0.4.9/versionCode 14**; iOS vẫn **0.4.9/build 13**.
 
 APK chứa ARM64 cho điện thoại và x86_64 cho emulator; Android tối thiểu API 24 (7.0), target API 35 theo template 4.6. Android dùng renderer Compatibility (OpenGL ES 3), iOS dùng Mobile. Cấu hình Android được chọn sau khi emulator SwiftShader trả lỗi Vulkan `QueuePresentKHR` và màn hình đen; vẫn cần đo FPS trên điện thoại thật.
 
@@ -55,6 +58,7 @@ Nếu có nhiều thiết bị, thêm `-s SERIAL` sau `adb`. Với package ID t�
 
 ```sh
 python3 scripts/build.py export-ios --unsigned
+python3 scripts/build.py audit-pack --pack build/ios/CityBuilder.pck
 python3 scripts/build.py compile-ios --sdk iphoneos
 # Nếu cần kiểm tra biên dịch Simulator:
 python3 scripts/build.py compile-ios --sdk iphonesimulator
@@ -69,6 +73,8 @@ python3 scripts/build.py export-ios \
   --team-id ABCDE12345 \
   --bundle-id com.tencongty.citybuilder
 ```
+
+Từ 0.4.7, export iOS tự chạy `audit-pack`: kiểm tra version/tài nguyên trong PCK từ thư mục dự án rỗng, không thấy source bên ngoài; từ chối fixture rồi boot payload headless. Preset chơi bình thường loại scene/script review; preset UI Review vẫn phục vụ kiểm tra giao diện riêng. `audit-pack --pack ...` có thể chạy độc lập sau khi nhận artifact.
 
 Thay các giá trị ví dụ bằng thông tin thật. Mở project trong Xcode, chọn team trong Signing & Capabilities, chọn iPhone đã kết nối và Run. iOS tối thiểu 15.0. Xem [chi tiết iOS](IOS_BUILD.md) và [tài liệu Godot](https://docs.godotengine.org/en/4.6/tutorials/export/exporting_for_ios.html).
 

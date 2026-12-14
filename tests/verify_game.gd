@@ -5,6 +5,7 @@ var failed: int = 0
 
 
 func _ready() -> void:
+	_frame_statistics()
 	_gestures()
 	var game := preload("res://scenes/main.tscn").instantiate()
 	var builder: Node3D = game.get_node("Builder")
@@ -104,8 +105,29 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await SandboxChecks.new().run(self)
 	await DevelopmentChecks.new().run(self)
+	await ServiceViewChecks.new().run(self)
+	await LifeStageChecks.new().run(self)
+	await SessionChecks.new().run(self)
+	await InteractionChecks.new().run(self)
+	await InvestmentChecks.new().run(self)
+	await GrowthChoiceChecks.new().run(self)
 	print("CITY CHECKS: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
+
+
+func _frame_statistics() -> void:
+	var stats = preload("res://tests/frame_statistics.gd")
+	check(stats.summarize([]).is_empty(), "empty benchmark samples cannot produce fabricated timings")
+	var values: Array[float] = []
+	for value: int in range(100, 0, -1):
+		values.append(float(value))
+	var report: Dictionary = stats.summarize(values)
+	check(report.p50_ms == 50.0 and report.p95_ms == 95.0 and report.p99_ms == 99.0, "timing percentiles use nearest rank even for unsorted input")
+	check(report.mean_ms == 50.5 and report.max_ms == 100.0 and report.samples == 100, "timing summary retains outliers in mean and maximum")
+	check(report.over_33_33_ms == 67 and values[0] == 100.0, "frame budget count is exact and sorting does not mutate raw evidence")
+	var singleton: Array[float] = [40.0]
+	var one: Dictionary = stats.summarize(singleton)
+	check(one.p50_ms == 40.0 and one.p99_ms == 40.0 and one.over_33_33_ms == 1, "one timing sample has valid percentile indices")
 
 
 func _invalid_saves(encoded: Dictionary, catalog: Array[Structure]) -> void:

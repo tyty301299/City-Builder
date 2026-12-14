@@ -17,6 +17,7 @@ var gesture := MapGesture.new()
 var input_enabled: bool = true
 var road_drawing: bool = false
 var _drawing_pointer: int = -2
+var _touches_down: Dictionary = {}
 @onready var camera: Camera3D = $Camera
 
 
@@ -38,6 +39,18 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_touches_down[event.index] = true
+			if _touches_down.size() > 1:
+				_mark_multiple_touches()
+				if _drawing_pointer != -2:
+					_drawing_pointer = -2
+					road_canceled.emit()
+		else:
+			_touches_down.erase(event.index)
 	# Clear accepted pointers even if UI consumes the release. Defer until after
 	# _unhandled_input, so a normal world tap can still finish its gesture.
 	if event is InputEventScreenTouch and not event.pressed:
@@ -142,6 +155,7 @@ func _apply_gesture(change: Dictionary) -> void:
 
 
 func _discard_pointer(id: int) -> void:
+	_touches_down.erase(id)
 	if _drawing_pointer == id:
 		_drawing_pointer = -2
 		road_canceled.emit()
@@ -150,7 +164,13 @@ func _discard_pointer(id: int) -> void:
 
 func _press_pointer(id: int, screen_position: Vector2) -> void:
 	gesture.press(id, screen_position)
+	if _touches_down.size() > 1:
+		_mark_multiple_touches()
 	if not road_drawing:
+		return
+	if _touches_down.size() > gesture.points.size():
+		_drawing_pointer = -2
+		road_canceled.emit()
 		return
 	if gesture.points.size() == 1:
 		_drawing_pointer = id
@@ -162,6 +182,8 @@ func _press_pointer(id: int, screen_position: Vector2) -> void:
 
 func _drag_pointer(id: int, screen_position: Vector2) -> void:
 	var change: Dictionary = gesture.drag(id, screen_position)
+	if _touches_down.size() > 1 and _touches_down.size() > gesture.points.size():
+		return
 	if road_drawing and _drawing_pointer == id:
 		road_updated.emit(screen_position)
 	elif not road_drawing or change.has("zoom"):
@@ -182,6 +204,12 @@ func reset_gestures() -> void:
 		road_canceled.emit()
 	_drawing_pointer = -2
 	gesture.reset()
+	_touches_down.clear()
+
+
+func _mark_multiple_touches() -> void:
+	for pointer: Dictionary in gesture.points.values():
+		pointer.multiple = true
 
 
 func _notification(what: int) -> void:
