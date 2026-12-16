@@ -4,6 +4,12 @@
 
 **Ưu tiên kiểm thử do chủ dự án chọn:** iOS Simulator trước cho các lượt tiếp tục plan. [Agent city-builder](CITY_BUILDER_AGENT.md) sẽ ưu tiên build hiện hành, UI/thao tác và save/resume trên Simulator; không chờ signing iPhone thật để bắt đầu. Lượt cập nhật ưu tiên chỉ xác nhận có runtime iOS 26.5 và app Simulator 0.4.10/build 14, chưa chạy phiên gameplay mới. Nghiệm thu máy thật/hiệu năng/phát hành vẫn ghi riêng.
 
+## Agent city-builder kiểm tra Simulator — 16/12/2026
+
+- [Báo cáo Simulator QA](SIMULATOR_QA.md): iPhone 17/iOS 26.5 boot hoàn tất, quan sát được SpringBoard. Artifact cục bộ 0.4.10/build 14/x86_64 có PCK khớp export; chưa cần rebuild vì source game không đổi.
+- App đang cài vẫn 0.4.7/build 11. Cập nhật giữ dữ liệu chờ khoảng ba phút, rồi một retry timeout 90 giây; scan bundle sau retry chưa thấy 0.4.10. Container cũ còn, chưa có file thành phố/preferences trước hoặc sau; không uninstall/reset/seed save.
+- CUA phiên cha đọc/quan sát được Simulator nhưng drag canvas trả `AXError.cannotComplete`; phiên agent con có lỗi native pipe riêng. Chưa kiểm chứng launch/menu/xây/hủy/save/resume của 0.4.10 trên Simulator. Giữ mốc F mở, không đổi gameplay/version hoặc thông tin ký.
+
 ## Sửa đường gợi ý — 0.4.10 / build 14, Android versionCode 15
 
 - [Kiểm tra vòng đầu bằng UI và sửa đường](GUIDED_ROAD_QA.md): trên Mac 0.4.9 đã đạt 32 cư dân/95% hài lòng/5 mục tiêu và lưu/khởi động lại đúng tiền/tiến trình. Phát hiện đường gợi ý dùng đặt ô đơn nên quay sai trục và không ghép ngã ba.
