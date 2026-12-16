@@ -2,6 +2,8 @@
 
 Mốc F đang thực hiện, chưa nghiệm thu thiết bị thật hoặc phát hành. Bản này sửa gián đoạn thao tác, chạy chiến dịch qua một phiên mô phỏng dài và kiểm tra gói xuất độc lập với source.
 
+**Thứ tự kiểm thử hiện tại:** ưu tiên iOS Simulator theo yêu cầu chủ dự án. Dùng bản build khớp source để thử UI, xây/hủy, dịch vụ/camera và lưu/đóng/mở lại; ghi runtime/thiết bị và bằng chứng từng bước. Chưa chuyển điều kiện nghiệm thu điện thoại thật hoặc FPS/RAM/nhiệt sang Simulator. Xem [quy trình của agent](CITY_BUILDER_AGENT.md).
+
 Hiện hành **0.4.10**: [đã chơi vòng đầu Chiến dịch bằng UI Mac và sửa đường gợi ý](GUIDED_ROAD_QA.md). Phiên 0.4.9 có 32 cư dân, 95% hài lòng, giữ tiền/tiến trình qua khởi động lại. Bản sửa dùng bộ tự ghép đường; **696 ca game + 8 ca đóng gói đạt**. Mac đã xem một ô nối dài đúng hướng; APK versionCode 15/iOS build 14 đã xuất. Các mục 0.4.7–0.4.9 bên dưới là lịch sử; chưa nghiệm thu mobile/người mới.
 
 Tiếp theo đã có [0.4.8 — hộp xác nhận, cảm ứng qua HUD và bản đồ 1.024 ô](INTERACTION_QA.md), tổng 599 kiểm tra đạt. Đã thử Android QA riêng; guest boot/cài APK được nhưng gặp hộp Process system không phản hồi, nên mốc F vẫn chưa nghiệm thu mobile.

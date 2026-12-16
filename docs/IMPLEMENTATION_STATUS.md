@@ -2,6 +2,8 @@
 
 Đây là prototype phát triển từ Kenney Starter Kit, ưu tiên iOS. Chưa phải bản 1.0 đã nghiệm thu hoặc đã phát hành.
 
+**Ưu tiên kiểm thử do chủ dự án chọn:** iOS Simulator trước cho các lượt tiếp tục plan. [Agent city-builder](CITY_BUILDER_AGENT.md) sẽ ưu tiên build hiện hành, UI/thao tác và save/resume trên Simulator; không chờ signing iPhone thật để bắt đầu. Lượt cập nhật ưu tiên chỉ xác nhận có runtime iOS 26.5 và app Simulator 0.4.10/build 14, chưa chạy phiên gameplay mới. Nghiệm thu máy thật/hiệu năng/phát hành vẫn ghi riêng.
+
 ## Sửa đường gợi ý — 0.4.10 / build 14, Android versionCode 15
 
 - [Kiểm tra vòng đầu bằng UI và sửa đường](GUIDED_ROAD_QA.md): trên Mac 0.4.9 đã đạt 32 cư dân/95% hài lòng/5 mục tiêu và lưu/khởi động lại đúng tiền/tiến trình. Phát hiện đường gợi ý dùng đặt ô đơn nên quay sai trục và không ghép ngã ba.

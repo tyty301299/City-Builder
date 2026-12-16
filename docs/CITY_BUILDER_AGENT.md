@@ -6,7 +6,7 @@ Agent `city-builder` phụ trách triển khai và kiểm chứng game theo plan
 
 Mở repo City-Builder trong một phiên Codex mới rồi giao việc:
 
-> Dùng agent city-builder tiếp tục game theo plan. Đọc trạng thái mới nhất, chọn phần việc còn mở có thể hoàn thiện ngay, làm và kiểm tra đầy đủ rồi báo cáo kết quả.
+> Dùng agent city-builder tiếp tục game theo plan, ưu tiên test trên iOS Simulator. Đọc trạng thái mới nhất, chọn phần việc còn mở, triển khai và kiểm tra trên bản build mới nhất rồi báo cáo kết quả.
 
 Hoặc giao phạm vi cụ thể:
 
@@ -24,6 +24,16 @@ Agent tùy chỉnh được Codex gọi theo tên qua yêu cầu trong chat. Đ�
 4. Chạy kiểm tra cần thiết, quan sát UI hoặc audit artifact khi liên quan; cập nhật trạng thái và bàn giao đường dẫn/bản build/commit thực tế.
 
 Mục tiêu hiện tại được lấy từ [trạng thái triển khai](IMPLEMENTATION_STATUS.md) và [mốc F](QA_STAGE_F.md). Agent không mặc định rằng mọi hạng mục trong bảng nghiên cứu đã được chốt để làm.
+
+## Ưu tiên hiện tại: iOS Simulator
+
+Theo yêu cầu của anh, agent dùng iOS Simulator làm đích kiểm tra tương tác mặc định khi tiếp tục plan. Test headless hỗ trợ bắt lỗi logic; Mac/Android dùng bổ sung theo nhiệm vụ. Không cần chờ thông tin ký Apple để kiểm tra bản Simulator chưa ký.
+
+Agent kiểm tra runtime/kiến trúc phù hợp, cập nhật bản app khớp source rồi thử menu, đúng ô lưu QA, xây/hủy, dịch vụ, camera, bố cục và save/resume theo phạm vi thay đổi. Giữ dữ liệu khi cài cập nhật; không erase/reset/uninstall để thay cho xử lý lỗi. Thao tác hoặc multitouch không thực hiện được phải ghi là chưa kiểm chứng.
+
+Kiểm tra môi trường ngày 16/12/2026: có các iPhone Simulator trên iOS 26.5, đều đang Shutdown tại thời điểm kiểm tra; app Simulator hiện có là **0.4.10/build 14**, bundle `com.example.citybuilder`. Đây là kiểm tra sẵn sàng môi trường, chưa phải phiên test gameplay mới. Mỗi lượt chạy cần đọc lại trạng thái thay vì dùng cứng UUID hoặc phiên bản này.
+
+FPS/RAM/nhiệt và touch trên điện thoại thật vẫn là bước nghiệm thu trước phát hành; kết quả Simulator được ghi riêng.
 
 ## Điều kiện còn phụ thuộc môi trường
 
