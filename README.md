@@ -12,7 +12,9 @@ Hiện hành: **0.4.9 — [gợi ý lựa chọn phát triển](docs/GROWTH_CHOI
 
 ## Chạy thử
 
-Source hiện hành là 0.4.9; mở `project.godot` bằng Godot và bấm F5 hoặc chạy [file mở bản hiện hành](scripts/run_preview.command). Script dùng save riêng `build/preview-data/`. Các gói Mac `.app` đóng sẵn dưới đây là mốc 0.4.0.
+**Bản Mac độc lập 0.4.9:** giải nén `build/macos/CityBuilder-0.4.9-macos.zip` rồi mở `CityBuilder.app`, không cần cài Godot. Đã thử tạo Sandbox, xây nhà, lưu và mở lại sau khi khởi động app. Đây là bản thử ký ad-hoc, chưa notarize; xem [hướng dẫn và kết quả kiểm tra Mac](docs/MACOS_PLAYTEST.md).
+
+Chạy source 0.4.9: mở `project.godot` bằng Godot và bấm F5 hoặc chạy [file mở bản hiện hành](scripts/run_preview.command). Script dùng save riêng `build/preview-data/`; app độc lập dùng thư mục dữ liệu người dùng của Godot, không tự nhập save từ source preview.
 
 Các artifact Mac lịch sử: `build/macos/CityBuilderLivingPreview.app`, `CityBuilderStoryPreview.app`, `CityBuilderPreviewV2.app`; đều chưa cập nhật lên source hiện hành. Xem [phân tích UI/UX](docs/GAME_UX_REVIEW.md). Bản Mac phục vụ xem thử; đích phát hành chính vẫn là iOS.
 
@@ -75,6 +77,7 @@ File `map.res` của kit cũ không bị ghi đè và không tự chuyển đổ
 python3 scripts/build.py doctor
 python3 scripts/build.py check
 python3 scripts/build.py benchmark
+python3 scripts/build.py export-macos
 python3 scripts/build.py export-android
 python3 scripts/build.py audit-android
 python3 scripts/build.py export-ios --unsigned

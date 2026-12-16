@@ -1,6 +1,13 @@
-# Trạng thái triển khai — cập nhật 15/12/2026
+# Trạng thái triển khai — cập nhật 16/12/2026
 
 Đây là prototype phát triển từ Kenney Starter Kit, ưu tiên iOS. Chưa phải bản 1.0 đã nghiệm thu hoặc đã phát hành.
+
+## Bản Mac độc lập — 0.4.9 / build 13
+
+- [Bản chơi Mac](MACOS_PLAYTEST.md) có `.app` và ZIP hiện hành, không cần Godot/source khi mở. Helper `export-macos` dùng thư mục xuất riêng, kiểm tra Universal 2, chữ ký ad-hoc, PCK và ZIP giải nén; executable đã boot từ thư mục rỗng. macOS dùng Compatibility như source preview.
+- **685 kiểm tra game + 8 kiểm tra đóng gói đạt**. Đã thao tác trực tiếp trên app Intel Mac: tạo Sandbox, xây Nhà phố A, lưu, đóng và khởi động lại app, mở đúng nhà cùng sức chứa 16. Đối chiếu JSON giữ nguyên mọi trường ngoài đồng hồ chu kỳ.
+- Phiên UI dùng ô Sandbox mặc định ban đầu trống trong dữ liệu người dùng Godot; không dùng thư mục QA dự định ở lệnh CLI ban đầu. App không tự nhập save từ `build/preview-data/`. Chi tiết/evidence được ghi trong hướng dẫn Mac.
+- Chưa thử runtime Apple Silicon, chưa notarize hoặc ký Developer ID; không thay nghiệm thu mobile/playtest người mới. Android giữ versionCode 14, iOS giữ build 13.
 
 ## Sửa tài nguyên APK — Android 0.4.9 / versionCode 14
 

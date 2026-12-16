@@ -16,7 +16,15 @@ python3 scripts/build.py prepare-template --archive /duong/dan/Godot_v4.6-stable
 python3 scripts/build.py doctor
 ```
 
-`prepare-template` kiểm tra phiên bản TPZ rồi trích `ios.zip`, `android_debug.apk`, `android_release.apk` vào `build/toolchain/`. Helper tự tìm `build/toolchain/Godot.app/Contents/MacOS/Godot`; có thể ghi đè bằng `--godot` hoặc `GODOT_BIN`. Tên Godot và templates phải cùng bản 4.6 stable.
+`prepare-template` kiểm tra phiên bản TPZ rồi trích `ios.zip`, `android_debug.apk`, `android_release.apk`, `macos.zip` vào `build/toolchain/`. Helper tự tìm `build/toolchain/Godot.app/Contents/MacOS/Godot`; có thể ghi đè bằng `--godot` hoặc `GODOT_BIN`. Tên Godot và templates phải cùng bản 4.6 stable.
+
+## macOS: bản chơi độc lập
+
+```sh
+python3 scripts/build.py export-macos
+```
+
+Xuất app vào thư mục `build/macos/playtest-<timestamp>/` riêng và ZIP `build/macos/CityBuilder-<version>-macos.zip`. Helper chạy kiểm tra, audit PCK, xác minh hai kiến trúc/chữ ký ad-hoc, giải nén ZIP rồi boot executable từ thư mục rỗng. macOS dùng Compatibility. [Hướng dẫn bản 0.4.9 và lưu tiến trình](MACOS_PLAYTEST.md); đây là bản thử cục bộ, chưa có Developer ID/notarization. Đích phát hành chính vẫn là iOS.
 
 ## Android: APK cài thử
 

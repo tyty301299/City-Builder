@@ -6,6 +6,8 @@ Tiếp theo đã có [0.4.8 — hộp xác nhận, cảm ứng qua HUD và bản
 
 ## Sửa gián đoạn
 
+Ngày 16/12: [bản Mac độc lập 0.4.9/build 13](MACOS_PLAYTEST.md) đã qua kiểm tra app/ZIP/PCK, boot không có source và thao tác tạo Sandbox → xây nhà → lưu → đóng/mở lại bằng UI trên Intel Mac. Bộ test giữ **685 game + 8 đóng gói đạt**. Chưa thay thế kiểm chứng touch/thiết bị mobile hoặc chơi thử người mới.
+
 Android tiếp tục lên **0.4.9/versionCode 14**: [sửa XML icon và audit 70 file tài nguyên](ANDROID_RESOURCE_QA.md), qua chữ ký/căn chỉnh; **685 kiểm tra game + 8 kiểm tra đóng gói đạt**. iOS giữ build 13. Chưa có thiết bị Android kết nối để thử launcher hoặc cập nhật giữ save.
 
 Ngày 15/12: [0.4.9 thêm gợi ý lựa chọn phát triển](GROWTH_CHOICES.md), **685 kiểm tra đạt**. Bản mới có thay đổi giao diện/gameplay guidance, cần dùng artifact 0.4.9/build 13 khi thử thẻ lựa chọn; các số 599/604/638 bên dưới là mốc trước.

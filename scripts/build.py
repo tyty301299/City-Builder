@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Repeatable Godot checks, Android debug APK and iOS project builds; no uploads."""
+"""Repeatable Godot checks and macOS/Android/iOS playtest builds; no uploads."""
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
+import plistlib
 import re
 import shutil
 import subprocess
@@ -40,13 +42,13 @@ def engine_path(explicit: str | None) -> Path:
     raise RuntimeError("Không tìm thấy Godot. Truyền --godot /đường/dẫn/Godot.")
 
 
-def run(command: list[str], name: str, *, timeout: int = 180) -> str:
+def run(command: list[str], name: str, *, timeout: int = 180, cwd: Path = ROOT) -> str:
     REPORTS.mkdir(parents=True, exist_ok=True)
     (BUILD / ".gdignore").touch()
     environment = os.environ.copy()
     if Path("/Applications/Xcode.app").is_dir():
         environment.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
-    process = subprocess.run(command, cwd=ROOT, text=True, stdout=subprocess.PIPE,
+    process = subprocess.run(command, cwd=cwd, text=True, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, timeout=timeout, env=environment)
     output = process.stdout
     (REPORTS / f"{name}.log").write_text(output)
@@ -103,7 +105,7 @@ def check(engine: Path) -> None:
          str(REPORTS / "boot-engine.log"), "--quit-after", "10"], "boot")
 
 
-def audit_pack(engine: Path, pack: Path) -> None:
+def audit_pack(engine: Path, pack: Path, prefix: str = "") -> None:
     if not pack.is_file():
         raise RuntimeError(f"Không tìm thấy PCK: {pack}")
     matched = re.search(r'^config/version="([^"]+)"$', (ROOT / "project.godot").read_text(), flags=re.MULTILINE)
@@ -112,12 +114,12 @@ def audit_pack(engine: Path, pack: Path) -> None:
     # Empty project root: source files must not satisfy missing exported resources.
     with tempfile.TemporaryDirectory(prefix="audit-runtime-", dir=BUILD) as temporary:
         output = run([str(engine), "--headless", "--path", temporary, "--main-pack", str(pack.resolve()),
-                      "--script", str(ROOT / "tests/audit_export.gd"), "--log-file", str(REPORTS / "audit-pack-engine.log"),
-                      "--", "--expected-version=" + matched.group(1)], "audit-pack", timeout=60)
+                      "--script", str(ROOT / "tests/audit_export.gd"), "--log-file", str(REPORTS / f"{prefix}audit-pack-engine.log"),
+                      "--", "--expected-version=" + matched.group(1)], prefix + "audit-pack", timeout=60)
         if "CITY EXPORT AUDIT: PASS" not in output:
             raise RuntimeError("Payload chưa qua kiểm tra nội dung export.")
         run([str(engine), "--headless", "--path", temporary, "--main-pack", str(pack.resolve()),
-             "--log-file", str(REPORTS / "packaged-boot-engine.log"), "--quit-after", "10"], "packaged-boot", timeout=60)
+             "--log-file", str(REPORTS / f"{prefix}packaged-boot-engine.log"), "--quit-after", "10"], prefix + "packaged-boot", timeout=60)
 
 
 def benchmark(engine: Path, frames: int) -> None:
@@ -152,7 +154,7 @@ def prepare_template(archive: Path) -> None:
         version_files = [name for name in bundle.namelist() if name in ("templates/version.txt", "version.txt")]
         if len(version_files) != 1 or not bundle.read(version_files[0]).decode().strip().startswith(VERSION_PREFIX):
             raise RuntimeError("Archive không khai báo đúng phiên bản Godot 4.6 stable.")
-        for filename in ("ios.zip", "android_debug.apk", "android_release.apk"):
+        for filename in ("ios.zip", "android_debug.apk", "android_release.apk", "macos.zip"):
             names = [name for name in bundle.namelist() if name in (f"templates/{filename}", filename)]
             if len(names) != 1:
                 raise RuntimeError(f"TPZ thiếu hoặc trùng {filename}; dùng bộ templates chính thức.")
@@ -367,6 +369,72 @@ def export_ios(engine: Path, template: Path, team: str, bundle: str, unsigned: b
         print("Đây là project kiểm tra biên dịch với bundle ID prototype; chưa có signing để cài iPhone/phân phối.")
 
 
+def export_macos(engine: Path, template: Path) -> None:
+    if sys.platform != "darwin":
+        raise RuntimeError("Kiểm tra/chữ ký bản chơi Mac hiện cần chạy trên macOS.")
+    if not template.is_file() or not zipfile.is_zipfile(template):
+        raise RuntimeError("Thiếu macos.zip. Chạy prepare-template với TPZ Godot 4.6 stable.")
+    check(engine)
+    destination = BUILD / "macos" / f"playtest-{time.time_ns()}"
+    destination.mkdir(parents=True)
+    with tempfile.TemporaryDirectory(prefix="macos-source-", dir=BUILD) as temporary:
+        workspace = Path(temporary)
+        staging = workspace / "source"
+        staging.mkdir()
+        stage_source(staging)
+        preset = update_options((staging / "export_presets.cfg").read_text(), 1, {
+            "custom_template/debug": str(template), "custom_template/release": str(template)})
+        (staging / "export_presets.cfg").write_text(preset)
+        app = destination / "CityBuilder.app"
+        run([str(engine), "--headless", "--path", str(staging), "--log-file",
+             str(REPORTS / "macos-export-engine.log"), "--export-debug", "macOS Preview", str(app)],
+            "export-macos", timeout=300)
+        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        version = re.search(r'^config/version="([^"]+)"$', (ROOT / "project.godot").read_text(), re.MULTILINE).group(1)
+        options = re.search(r'\[preset\.1\.options\]\n(.*?)(?=\n\[preset\.|\Z)', preset, re.DOTALL).group(1)
+        build = re.search(r'^application/version="([^"]+)"$', options, re.MULTILINE).group(1)
+        if info.get("CFBundleShortVersionString") != version or info.get("CFBundleVersion") != build:
+            raise RuntimeError("Phiên bản Plist của app Mac không khớp source/preset.")
+        executable = app / "Contents/MacOS" / info["CFBundleExecutable"]
+        architectures = run(["xcrun", "lipo", "-archs", str(executable)], "macos-architectures").split()
+        if set(architectures) != {"arm64", "x86_64"} or not os.access(executable, os.X_OK):
+            raise RuntimeError("App Mac thiếu executable Universal 2 hoặc quyền thực thi.")
+        run(["codesign", "--verify", "--deep", "--strict", str(app)], "macos-signature")
+        signature = run(["codesign", "--display", "--verbose=2", str(app)], "macos-signature-info")
+        if "Signature=adhoc" not in signature:
+            raise RuntimeError("Bản preview Mac phải dùng chữ ký ad-hoc cục bộ.")
+        packs = list(app.rglob("*.pck"))
+        if len(packs) != 1:
+            raise RuntimeError("App Mac phải có đúng một PCK độc lập.")
+        audit_pack(engine, packs[0], prefix="macos-")
+        archive = workspace / f"CityBuilder-{version}-macos.zip"
+        run(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(app), str(archive)], "macos-archive")
+        roundtrip = workspace / "roundtrip"
+        run(["ditto", "-x", "-k", str(archive), str(roundtrip)], "macos-unpack")
+        extracted = roundtrip / app.name
+        run(["codesign", "--verify", "--deep", "--strict", str(extracted)], "macos-archive-signature")
+        extracted_pack = extracted / packs[0].relative_to(app)
+        if hashlib.sha256(extracted_pack.read_bytes()).digest() != hashlib.sha256(packs[0].read_bytes()).digest():
+            raise RuntimeError("PCK thay đổi sau khi đóng/mở ZIP Mac.")
+        empty = workspace / "empty-runtime"
+        empty.mkdir()
+        run([str(extracted / executable.relative_to(app)), "--headless", "--quit-after", "10",
+             "--log-file", str(REPORTS / "macos-standalone-boot-engine.log"), "--",
+             "--save-dir=" + str(workspace / "smoke-saves")], "macos-standalone-boot", timeout=60, cwd=empty)
+        shared = destination.parent / archive.name
+        archive.replace(shared)
+        report = {"version": version, "build": build, "app": str(app.relative_to(ROOT)),
+                  "bundle_id": info["CFBundleIdentifier"], "architectures": architectures,
+                  "signature_verified": True, "signature_type": "ad-hoc", "notarized": False,
+                  "payload_sha256": hashlib.sha256(packs[0].read_bytes()).hexdigest(),
+                  "archive": str(shared.relative_to(ROOT)), "archive_sha256": hashlib.sha256(shared.read_bytes()).hexdigest(),
+                  "archive_roundtrip_verified": True, "standalone_boot_without_source": True,
+                  "native_ui_verified": False, "real_device_mobile_verified": False}
+        (destination / "build-manifest.json").write_text(json.dumps(report, indent=2) + "\n")
+        print(f"App Mac: {app}\nZIP chơi thử: {shared}\nManifest: {destination / 'build-manifest.json'}")
+        print("Bản thử ad-hoc cục bộ; chưa có Developer ID/notarization cho phân phối rộng.")
+
+
 def compile_ios(sdk: str) -> None:
     project = BUILD / "ios/CityBuilder.xcodeproj"
     if not (project / "project.pbxproj").is_file():
@@ -396,7 +464,7 @@ def compile_ios(sdk: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["doctor", "check", "benchmark", "audit-pack", "audit-android", "prepare-template", "export-android", "export-ios", "compile-ios"])
+    parser.add_argument("command", choices=["doctor", "check", "benchmark", "audit-pack", "audit-android", "prepare-template", "export-macos", "export-android", "export-ios", "compile-ios"])
     parser.add_argument("--godot")
     parser.add_argument("--frames", type=int, default=300, help="Số mẫu mỗi cảnh benchmark, 60–1800 (mặc định 300)")
     parser.add_argument("--pack", type=Path, help="PCK đã export để kiểm tra version, gameplay và loại trừ fixture")
@@ -409,6 +477,7 @@ def main() -> int:
     parser.add_argument("--java-sdk", help="Thư mục JDK 17 (mặc định JAVA_HOME hoặc java_home -v 17)")
     parser.add_argument("--package-id", default=os.environ.get("CITY_ANDROID_PACKAGE_ID", "com.example.citybuilder"))
     parser.add_argument("--android-template", help="Đường dẫn android_debug.apk của Godot 4.6 stable")
+    parser.add_argument("--macos-template", help="Đường dẫn macos.zip của Godot 4.6 stable")
     parser.add_argument("--unsigned", action="store_true", help="Chỉ chuẩn bị project kiểm tra; không ký/phân phối và không yêu cầu Team ID")
     parser.add_argument("--sdk", choices=["iphonesimulator", "iphoneos"], default="iphonesimulator")
     args = parser.parse_args()
@@ -443,6 +512,8 @@ def main() -> int:
         elif args.command == "export-android":
             sdk, java = android_paths(args.android_sdk, args.java_sdk)
             export_android(engine, template_path(args.android_template, "android_debug.apk"), args.package_id, sdk, java)
+        elif args.command == "export-macos":
+            export_macos(engine, template_path(args.macos_template, "macos.zip"))
         else:
             export_ios(engine, template, args.team_id, args.bundle_id, args.unsigned)
         return 0
