@@ -111,6 +111,7 @@ func _ready() -> void:
 	await InteractionChecks.new().run(self)
 	await InvestmentChecks.new().run(self)
 	await GrowthChoiceChecks.new().run(self)
+	await GuideRoadChecks.new().run(self)
 	print("CITY CHECKS: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
@@ -662,7 +663,7 @@ func _scenario_flow(game: Node3D) -> void:
 	check(not game._story_open and builder.simulation_enabled, "story button returns to active play")
 	var cash_before_hint: int = builder.map.cash
 	hud._mission_button.pressed.emit()
-	check(builder.mode == builder.Mode.BUILD and builder.has_selection and builder.selection_error().is_empty(), "mission tap gives a valid build preview in the real game")
+	check(builder.mode == builder.Mode.ROAD and builder.has_selection and builder.selection_error().is_empty(), "mission tap gives a valid joined road preview in the real game")
 	check(builder.map.cash == cash_before_hint and builder.gridmap.get_used_cells().size() == 3, "mission preview never spends or builds before confirmation")
 	check(game.view.camera_position == Vector3(builder.selected_cell), "mission preview brings its suggested location into view")
 	game._action("cancel")

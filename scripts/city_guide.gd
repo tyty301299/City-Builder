@@ -138,4 +138,4 @@ static func _frontier(occupied: Dictionary, roads: Dictionary, map: DataMap) -> 
 
 
 static func _proposal(index: int, cell: Vector2i) -> Dictionary:
-	return {"index": index, "cell": cell, "message": "Vị trí gợi ý · Anh có thể chạm ô khác hoặc xoay. Chỉ trừ tiền khi bấm Xây."}
+	return {"index": index, "cell": cell, "message": "Vị trí gợi ý · Anh có thể chọn ô khác. Chỉ trừ tiền khi bấm Xây."}

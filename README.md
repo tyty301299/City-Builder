@@ -6,15 +6,15 @@ Game xây dựng thành phố 3D phát triển từ bộ kit của Kenney, dùng
 
 Khảo sát mới ngày 13/12/2026: [bảng so sánh chức năng 7 game mobile và roadmap cải thiện](docs/MOBILE_GAME_COMPARISON_AND_ROADMAP.md), gồm công cụ xây/sửa, chế độ tự do, ưu tiên tính năng và điều kiện chơi thử. Đây là đề xuất để chốt hướng, chưa thay đổi gameplay.
 
-Hiện hành: **0.4.9 — [gợi ý lựa chọn phát triển](docs/GROWTH_CHOICES.md)**: chạm mục tiêu đang cần thêm chỗ ở để so giá/tác động của xây thêm, nâng nhà hoặc mở đất, rồi chọn xem trước và xác nhận riêng. Giữ [các sửa tương tác 0.4.8](docs/INTERACTION_QA.md), [mốc E](docs/LIFE_STAGE_E.md), [bản đồ dịch vụ](docs/SERVICE_LAYERS.md), [nâng cấp nhà/mở đất](docs/DEVELOPMENT_STAGE_D.md), [Sandbox/ô lưu](docs/SANDBOX_STAGE_C.md), [kéo đường/di chuyển](docs/BUILD_TOOLS_STAGE_B.md) và [giao diện/camera](docs/UI_STAGE_A.md). [Mốc F](docs/QA_STAGE_F.md) còn kiểm chứng thiết bị thật, chơi thử và bản iPhone có ký.
+Hiện hành: **0.4.10 — [đường gợi ý tự ghép](docs/GUIDED_ROAD_QA.md)**: đường nối dài đúng trục và nhánh mới ghép lại ngã ba khi xác nhận. Giữ [gợi ý lựa chọn phát triển 0.4.9](docs/GROWTH_CHOICES.md), [các sửa tương tác 0.4.8](docs/INTERACTION_QA.md), [mốc E](docs/LIFE_STAGE_E.md), [bản đồ dịch vụ](docs/SERVICE_LAYERS.md), [nâng cấp nhà/mở đất](docs/DEVELOPMENT_STAGE_D.md), [Sandbox/ô lưu](docs/SANDBOX_STAGE_C.md), [kéo đường/di chuyển](docs/BUILD_TOOLS_STAGE_B.md) và [giao diện/camera](docs/UI_STAGE_A.md). [Mốc F](docs/QA_STAGE_F.md) còn kiểm chứng thiết bị thật, chơi thử và bản iPhone có ký.
 
 Đã triển khai tiến trình 3 chương/12 mục tiêu, lời nhắn cư dân, kết chương, công viên có vùng tác dụng, thương mại theo nhu cầu và thời gian khôi phục khi thiếu dịch vụ. Xem [luật và hành trình đã triển khai](docs/CAMPAIGN_IMPLEMENTATION.md). Nền tảng gồm xây/bán công trình, camera cảm ứng, dân số, đường kết nối, điện/nước và thuế/chi phí. Đây là prototype; trạng thái build và phần chưa nghiệm thu được ghi rõ trong [báo cáo triển khai](docs/IMPLEMENTATION_STATUS.md).
 
 ## Chạy thử
 
-**Bản Mac độc lập 0.4.9:** giải nén `build/macos/CityBuilder-0.4.9-macos.zip` rồi mở `CityBuilder.app`, không cần cài Godot. Đã thử tạo Sandbox, xây nhà, lưu và mở lại sau khi khởi động app. Đây là bản thử ký ad-hoc, chưa notarize; xem [hướng dẫn và kết quả kiểm tra Mac](docs/MACOS_PLAYTEST.md).
+**Bản Mac độc lập 0.4.10:** giải nén `build/macos/CityBuilder-0.4.10-macos.zip` rồi mở `CityBuilder.app`, không cần cài Godot. Đã xem preview và xác nhận một đường gợi ý nối đúng trục; phiên 0.4.9 đã thử Sandbox và vòng đầu Chiến dịch qua lưu/mở lại. Đây là bản thử ký ad-hoc, chưa notarize; xem [hướng dẫn và kết quả kiểm tra Mac](docs/MACOS_PLAYTEST.md).
 
-Chạy source 0.4.9: mở `project.godot` bằng Godot và bấm F5 hoặc chạy [file mở bản hiện hành](scripts/run_preview.command). Script dùng save riêng `build/preview-data/`; app độc lập dùng thư mục dữ liệu người dùng của Godot, không tự nhập save từ source preview.
+Chạy source 0.4.10: mở `project.godot` bằng Godot và bấm F5 hoặc chạy [file mở bản hiện hành](scripts/run_preview.command). Script dùng save riêng `build/preview-data/`; app độc lập dùng thư mục dữ liệu người dùng của Godot, không tự nhập save từ source preview.
 
 Các artifact Mac lịch sử: `build/macos/CityBuilderLivingPreview.app`, `CityBuilderStoryPreview.app`, `CityBuilderPreviewV2.app`; đều chưa cập nhật lên source hiện hành. Xem [phân tích UI/UX](docs/GAME_UX_REVIEW.md). Bản Mac phục vụ xem thử; đích phát hành chính vẫn là iOS.
 
@@ -85,13 +85,13 @@ python3 scripts/build.py audit-pack --pack build/ios/CityBuilder.pck
 python3 scripts/build.py compile-ios --sdk iphoneos
 ```
 
-APK cài thử: `build/android/CityBuilder-debug.apk`, hiện **0.4.9/versionCode 14**, đã [sửa và audit tài nguyên icon](docs/ANDROID_RESOURCE_QA.md). Project iOS: `build/ios/CityBuilder.xcodeproj`, **0.4.9/build 13**; cần chọn Apple Team và bundle ID thật trong Xcode trước khi ký/cài iPhone.
+APK cài thử: `build/android/CityBuilder-debug.apk`, hiện **0.4.10/versionCode 15**, giữ [sửa và audit tài nguyên icon](docs/ANDROID_RESOURCE_QA.md). Project iOS: `build/ios/CityBuilder.xcodeproj`, **0.4.10/build 14**; cần chọn Apple Team và bundle ID thật trong Xcode trước khi ký/cài iPhone.
 
 Xem [hướng dẫn setup/build hai nền tảng](docs/MOBILE_BUILD.md), [chi tiết iOS](docs/IOS_BUILD.md), [kế hoạch phát triển](GAME_DEVELOPMENT_PLAN.md) và [trạng thái nghiệm thu](docs/IMPLEMENTATION_STATUS.md). `build/` chứa toolchain và artifact cục bộ, không đưa vào Git.
 
 [Bài đo tải render của mốc F](docs/PERFORMANCE_QA.md) chạy riêng ba cảnh 64/1.024 ô và lớp dịch vụ, ghi percentile/mẫu gốc/ảnh trong `build/evidence/performance/`. Đây là chi phí workload đồng bộ trên máy chạy, chưa phải FPS hoặc tổng RAM điện thoại.
 
-[Hai tuyến đầu tư đã kiểm chứng](docs/INVESTMENT_QA.md): nâng cấp nhà trong khu cũ hoặc mua đất và xây thêm nhà đều hoàn thành chiến dịch từ cùng checkpoint. Source hiện có **685 kiểm tra đạt**, gồm [luồng chọn phương án 0.4.9](docs/GROWTH_CHOICES.md); còn chơi thử người mới và kiểm chứng mobile.
+[Hai tuyến đầu tư đã kiểm chứng](docs/INVESTMENT_QA.md): nâng cấp nhà trong khu cũ hoặc mua đất và xây thêm nhà đều hoàn thành chiến dịch từ cùng checkpoint. Source hiện có **696 kiểm tra game + 8 kiểm tra đóng gói đạt**, gồm [luồng chọn phương án 0.4.9](docs/GROWTH_CHOICES.md) và đường gợi ý; còn chơi thử người mới và kiểm chứng mobile.
 
 ## Thêm công trình
 

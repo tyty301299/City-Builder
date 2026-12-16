@@ -24,7 +24,7 @@ python3 scripts/build.py doctor
 python3 scripts/build.py export-macos
 ```
 
-Xuất app vào thư mục `build/macos/playtest-<timestamp>/` riêng và ZIP `build/macos/CityBuilder-<version>-macos.zip`. Helper chạy kiểm tra, audit PCK, xác minh hai kiến trúc/chữ ký ad-hoc, giải nén ZIP rồi boot executable từ thư mục rỗng. macOS dùng Compatibility. [Hướng dẫn bản 0.4.9 và lưu tiến trình](MACOS_PLAYTEST.md); đây là bản thử cục bộ, chưa có Developer ID/notarization. Đích phát hành chính vẫn là iOS.
+Xuất app vào thư mục `build/macos/playtest-<timestamp>/` riêng và ZIP `build/macos/CityBuilder-<version>-macos.zip`. Helper chạy kiểm tra, audit PCK, xác minh hai kiến trúc/chữ ký ad-hoc, giải nén ZIP rồi boot executable từ thư mục rỗng. macOS dùng Compatibility. [Hướng dẫn bản 0.4.10 và lưu tiến trình](MACOS_PLAYTEST.md); đây là bản thử cục bộ, chưa có Developer ID/notarization. Đích phát hành chính vẫn là iOS.
 
 ## Android: APK cài thử
 
@@ -35,7 +35,7 @@ python3 scripts/build.py audit-android
 
 Đầu ra: `build/android/CityBuilder-debug.apk`, ký bằng khóa **debug** riêng tại `build/toolchain/android-debug.keystore`. Mật khẩu debug tiêu chuẩn `android`, alias `androiddebugkey`; đây không phải khóa phát hành. Helper chạy test Python, import, test game và boot, rồi xuất APK chưa ký trong staging. Bước đóng gói khôi phục XML icon bị Godot 4.6 bỏ sót khi resource ID khớp template, căn chỉnh ZIP, ký, kiểm tra chữ ký/alignment và audit tài nguyên/package/version trước khi bàn giao. Không thay package ID của preset nguồn; các tùy chọn riêng được ghi trong staging tạm và tự dọn sau build.
 
-[Chi tiết sửa tài nguyên Android](ANDROID_RESOURCE_QA.md). `audit-android --apk /duong/dan/file.apk` có thể kiểm tra riêng APK; lỗi tham chiếu file thiếu làm lệnh thất bại, không chỉ ghi cảnh báo. Android hiện là **0.4.9/versionCode 14**; iOS vẫn **0.4.9/build 13**.
+[Chi tiết sửa tài nguyên Android](ANDROID_RESOURCE_QA.md). `audit-android --apk /duong/dan/file.apk` có thể kiểm tra riêng APK; lỗi tham chiếu file thiếu làm lệnh thất bại, không chỉ ghi cảnh báo. Android hiện là **0.4.10/versionCode 15**; iOS là **0.4.10/build 14**.
 
 APK chứa ARM64 cho điện thoại và x86_64 cho emulator; Android tối thiểu API 24 (7.0), target API 35 theo template 4.6. Android dùng renderer Compatibility (OpenGL ES 3), iOS dùng Mobile. Cấu hình Android được chọn sau khi emulator SwiftShader trả lỗi Vulkan `QueuePresentKHR` và màn hình đen; vẫn cần đo FPS trên điện thoại thật.
 

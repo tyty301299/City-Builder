@@ -2,6 +2,13 @@
 
 Đây là prototype phát triển từ Kenney Starter Kit, ưu tiên iOS. Chưa phải bản 1.0 đã nghiệm thu hoặc đã phát hành.
 
+## Sửa đường gợi ý — 0.4.10 / build 14, Android versionCode 15
+
+- [Kiểm tra vòng đầu bằng UI và sửa đường](GUIDED_ROAD_QA.md): trên Mac 0.4.9 đã đạt 32 cư dân/95% hài lòng/5 mục tiêu và lưu/khởi động lại đúng tiền/tiến trình. Phát hiện đường gợi ý dùng đặt ô đơn nên quay sai trục và không ghép ngã ba.
+- Gợi ý đường dùng lại preview/xác nhận của Kéo đường; chỉ sửa ô lân cận khi commit hợp lệ. Giữ luật, giá và schema 4. **696 kiểm tra game + 8 kiểm tra Python đóng gói đạt**, thêm 11 ca; repro trước sửa có ba lỗi, sau sửa đạt.
+- Mac 0.4.10 đã qua app/ZIP/PCK/chữ ký và boot độc lập; quan sát native một ô gợi ý nối thẳng, tiền còn $9.975, dùng save QA riêng. Chưa kiểm tra lại ngã ba/lưu-mở bằng UI bản sửa; các phần đó có test tự động.
+- APK **0.4.10/versionCode 15** đã qua chữ ký/căn chỉnh/audit 70 tài nguyên. iOS **0.4.10/build 14** đã xuất project chưa ký, audit/boot PCK và **BUILD SUCCEEDED** cho iPhone ARM64/Simulator x86_64; Plist đúng version/build, PCK nhúng khớp export. Manifest/hash tại `build/evidence/guided-roads/build-manifest.json`. Không tự chọn Apple Team/bundle ID; chưa cài thiết bị thật hoặc gửi TestFlight. Các mục dưới là lịch sử.
+
 ## Bản Mac độc lập — 0.4.9 / build 13
 
 - [Bản chơi Mac](MACOS_PLAYTEST.md) có `.app` và ZIP hiện hành, không cần Godot/source khi mở. Helper `export-macos` dùng thư mục xuất riêng, kiểm tra Universal 2, chữ ký ad-hoc, PCK và ZIP giải nén; executable đã boot từ thư mục rỗng. macOS dùng Compatibility như source preview.

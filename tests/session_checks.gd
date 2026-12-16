@@ -60,7 +60,7 @@ func _campaign_session() -> void:
 			game._action("mission")
 			if game.hud._growth_panel.visible:
 				game._action("growth_build" if game.hud._growth_panel.buttons.build.visible else "growth_upgrade")
-			if b.mode in [b.Mode.BUILD, b.Mode.UPGRADE] and b.selection_error().is_empty():
+			if b.mode in [b.Mode.BUILD, b.Mode.ROAD, b.Mode.UPGRADE] and b.selection_error().is_empty():
 				game._action("confirm")
 				b.cancel_selection()
 		b._process(1.0)

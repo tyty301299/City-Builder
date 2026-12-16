@@ -136,6 +136,11 @@ func show_suggestion(value: int, cell: Vector2i) -> void:
 	select_structure(value)
 	selected_cell = Vector3i(cell.x, 0, cell.y)
 	selector.position = Vector3(selected_cell)
+	# Guided roads use the same topology preview and atomic commit as drawn roads.
+	if structures[index].kind == CityEconomy.ROAD:
+		begin_road()
+		preview_road(cell, cell)
+		return
 	has_selection = true
 	_update_selector()
 	selection_changed.emit()
