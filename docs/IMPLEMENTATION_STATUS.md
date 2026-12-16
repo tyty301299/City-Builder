@@ -6,9 +6,11 @@
 
 ## Agent city-builder kiểm tra Simulator — 16/12/2026
 
+- **Cập nhật sau lượt timeout:** log hệ thống xác nhận cài 0.4.10/build 14 thành công lúc 23:04:42/23:04:53. Đã launch exit 0/PID 17251, quan sát menu landscape bằng CUA và lưu ảnh cảnh đầu Chiến dịch. [Chi tiết/evidence](SIMULATOR_QA.md). Không cần sửa source, rebuild hoặc reset để mở app; dữ liệu hiện có được giữ nguyên. Toàn bộ gameplay/UI tự động, ô lưu QA và save/resume vẫn cần kiểm tra riêng.
+
 - [Báo cáo Simulator QA](SIMULATOR_QA.md): iPhone 17/iOS 26.5 boot hoàn tất, quan sát được SpringBoard. Artifact cục bộ 0.4.10/build 14/x86_64 có PCK khớp export; chưa cần rebuild vì source game không đổi.
-- App đang cài vẫn 0.4.7/build 11. Cập nhật giữ dữ liệu chờ khoảng ba phút, rồi một retry timeout 90 giây; scan bundle sau retry chưa thấy 0.4.10. Container cũ còn, chưa có file thành phố/preferences trước hoặc sau; không uninstall/reset/seed save.
-- CUA phiên cha đọc/quan sát được Simulator nhưng drag canvas trả `AXError.cannotComplete`; phiên agent con có lỗi native pipe riêng. Chưa kiểm chứng launch/menu/xây/hủy/save/resume của 0.4.10 trên Simulator. Giữ mốc F mở, không đổi gameplay/version hoặc thông tin ký.
+- Lịch sử lượt đầu: app cài còn 0.4.7/build 11 tại thời điểm scan 23:02; cập nhật chờ khoảng ba phút rồi retry timeout 90 giây. Guest sau đó hoàn tất bất đồng bộ như ghi ở trên. Không uninstall/reset/seed save.
+- CUA phiên cha đọc/quan sát được Simulator nhưng lần thử drag canvas trả `AXError.cannotComplete`; phiên agent con có lỗi native pipe riêng. Launch/menu đã quan sát ở lượt sau, còn xây/hủy/save/resume chưa được nghiệm thu tự động. Giữ mốc F mở, không đổi gameplay/version hoặc thông tin ký.
 
 ## Sửa đường gợi ý — 0.4.10 / build 14, Android versionCode 15
 

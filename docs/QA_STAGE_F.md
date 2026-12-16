@@ -4,7 +4,7 @@ Mốc F đang thực hiện, chưa nghiệm thu thiết bị thật hoặc phát
 
 **Thứ tự kiểm thử hiện tại:** ưu tiên iOS Simulator theo yêu cầu chủ dự án. Dùng bản build khớp source để thử UI, xây/hủy, dịch vụ/camera và lưu/đóng/mở lại; ghi runtime/thiết bị và bằng chứng từng bước. Chưa chuyển điều kiện nghiệm thu điện thoại thật hoặc FPS/RAM/nhiệt sang Simulator. Xem [quy trình của agent](CITY_BUILDER_AGENT.md).
 
-Lượt agent ngày 16/12 đã [boot iPhone 17 và đối chiếu artifact 0.4.10](SIMULATOR_QA.md), nhưng update app giữ dữ liệu không hoàn tất (retry timeout 90 giây); app cài vẫn 0.4.7/build 11. CUA đọc được SpringBoard nhưng drag trả `AXError.cannotComplete`. Ma trận tương tác/save/resume 0.4.10 trên Simulator vẫn chưa kiểm chứng; không dùng kết quả boot làm nghiệm thu gameplay.
+Lượt agent ngày 16/12 đã [boot iPhone 17 và đối chiếu artifact 0.4.10](SIMULATOR_QA.md). Lúc đầu install timeout và app còn 0.4.7; log sau đó xác nhận guest đã cài xong 0.4.10/build 14. Đã launch/quan sát menu landscape và lưu ảnh cảnh đầu Chiến dịch; không sửa source hoặc reset. CUA từng trả `AXError.cannotComplete` khi drag; ma trận xây/hủy/gesture/save-resume và ô lưu QA vẫn chưa kiểm chứng tự động. Không dùng ảnh menu/thành phố để nghiệm thu toàn bộ gameplay.
 
 Hiện hành **0.4.10**: [đã chơi vòng đầu Chiến dịch bằng UI Mac và sửa đường gợi ý](GUIDED_ROAD_QA.md). Phiên 0.4.9 có 32 cư dân, 95% hài lòng, giữ tiền/tiến trình qua khởi động lại. Bản sửa dùng bộ tự ghép đường; **696 ca game + 8 ca đóng gói đạt**. Mac đã xem một ô nối dài đúng hướng; APK versionCode 15/iOS build 14 đã xuất. Các mục 0.4.7–0.4.9 bên dưới là lịch sử; chưa nghiệm thu mobile/người mới.
 

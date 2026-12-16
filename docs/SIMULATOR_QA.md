@@ -1,6 +1,16 @@
 # iOS Simulator QA — 0.4.10 / build 14
 
-Ngày thực hiện: **16/12/2026**. Agent `city-builder` tiếp tục mốc F theo ưu tiên Simulator. Lượt này xác minh môi trường và thử cập nhật app; **chưa kiểm chứng gameplay của bản 0.4.10 trên Simulator** vì installer không hoàn tất và công cụ UI không gửi được thao tác.
+Ngày thực hiện: **16/12/2026**. Agent `city-builder` tiếp tục mốc F theo ưu tiên Simulator. Lượt đầu bị chặn bởi install timeout và điều khiển UI; **lượt kiểm tra tiếp theo đã mở được app 0.4.10/build 14 và quan sát menu/thành phố ban đầu**. Chưa nghiệm thu toàn bộ gameplay bằng thao tác tự động.
+
+## Cập nhật: app đã mở được
+
+- Log `MobileInstallation/mobile_installation.log.0` xác nhận cài Developer thành công lúc **23:04:42** (11 → 14), sau đó retry 14 → 14 thành công lúc **23:04:53**, LaunchServices lưu lúc **23:04:55**. Các lệnh host đã timeout trước đó nhưng giao dịch guest vẫn tiếp tục và hoàn tất muộn; không cần cài lại hoặc reset máy ảo.
+- Bundle mới `12193444-8184-4DF9-9FF9-4C25AE1C7228/CityBuilder.app` có version **0.4.10/build 14**; executable x86_64, Mach-O platform IOSSIMULATOR, minOS 15/SDK 26.5. PCK nhúng giữ hash hiện hành đã đối chiếu. Không tìm thấy crash CityBuilder trong các thư mục crash đã quét; đây không phải bảo đảm mọi luồng đều không crash.
+- `simctl launch` trả exit 0/PID **17251**. Phiên cha dùng CUA quan sát menu thật ở landscape với ba chế độ và nút Tạo chiến dịch. Ảnh Simulator lưu sau đó tại `build/evidence/simulator-launch-fix/opened.png` cho thấy cảnh đầu Chiến dịch, $10.000, 3 ô đường, mục tiêu 1/12. PNG từ simctl giữ hướng buffer dọc; cửa sổ Simulator đã hiển thị landscape.
+- Phiên cha chỉ đọc cửa sổ/ảnh, không bấm Tạo hoặc tiếp tục lời chào. Save trong Documents có 3 đường/0 dân và welcome đã xem, nhưng chưa xác định người thực hiện thao tác đó; không tính thành kiểm thử UI tự động. Không xác nhận pinch, xây/hủy hoặc save/resume chỉ từ ảnh này.
+- Đã truyền đối số dự định lưu QA khi launch, nhưng file hiện ở Documents gốc; chưa chứng minh iOS/phiên app đang chạy nhận đối số `--save-dir`. Giữ nguyên save này; cần kiểm tra chuyển tiếp đối số riêng trước phiên QA cô lập sau.
+
+Evidence bổ sung: `build/evidence/simulator-launch-fix/launch-verification.json`, `installed-before-launch.json`, `child-artifact-inventory.json`, `child-installer-events.log`, `child-final-data-container.json`, `opened.png`. Không đổi gameplay, engine, renderer, version hoặc signing; giữ nguyên phiên game đang mở. Các mục dưới ghi lại **lượt đầu trước khi guest cài xong**, không còn mô tả trạng thái install hiện tại.
 
 ## Đích kiểm tra và gói hiện hành
 
@@ -27,7 +37,7 @@ Diagnostic `simctl spawn ... log show` hoàn tất trong 26,4 giây, thu 202 dò
 - Phiên cha phục hồi được kết nối, đọc cửa sổ và quan sát SpringBoard. Một lần drag trên canvas SpringBoard trả **`AXError.cannotComplete`**; chưa gửi được thao tác chạm/gesture vào game. Không suy ra rằng toàn bộ CUA ở phiên cha mất kết nối.
 - Không dùng AppleScript, input injection, sửa save hoặc fixture gameplay để thay thế thao tác UI. Không có PNG gameplay của bản 0.4.10 trong lượt này.
 
-## Kết quả và bước tiếp theo
+## Kết quả lượt đầu và bước tiếp theo
 
 | Hạng mục | Kết quả |
 |---|---|
@@ -40,6 +50,6 @@ Diagnostic `simctl spawn ... log show` hoàn tất trong 26,4 giây, thu 202 dò
 | Pan/pinch/safe area/save/resume | Chưa kiểm chứng bằng UI |
 | FPS/RAM/nhiệt điện thoại thật | Ngoài kết quả lượt này |
 
-Đã giữ Simulator mở cho chủ dự án kiểm tra trực tiếp. Bước kế tiếp là xử lý môi trường cài app/điều khiển Simulator, xác nhận app thực tế lên 0.4.10/build 14 rồi mới làm ma trận thao tác. Dự kiến dùng đối số `-- --save-dir=user://simulator-qa/run-20261216` khi launch; **chưa launch và chưa xác nhận iOS chuyển tiếp đối số này**, nên chưa có ô QA gameplay mới được tạo.
+Khi chốt lượt đầu đã giữ Simulator mở, chưa launch bản hiện hành. Sau cập nhật ở đầu trang, app 0.4.10 đã cài và mở được; việc tiếp theo là xác minh ô QA và khả năng điều khiển Simulator rồi thực hiện ma trận thao tác. Các timeout cài app cần đối chiếu lại bundle/log trước khi retry, vì guest có thể vẫn đang xử lý.
 
 Evidence cục bộ: `build/evidence/simulator-qa/artifact-preflight.json`, `environment.json`, `runtime-manifest.json`, `save-inventory-before.json`, `save-inventory-after.json`, `installed-bundles-after.json`, `install-result.json`, `install-retry.log`, `guest-log-result.json`, `guest-installd.log`. Không đổi source, version, signing, TestFlight hoặc trạng thái nghiệm thu mốc F từ kết quả môi trường này.
