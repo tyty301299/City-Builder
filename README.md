@@ -2,6 +2,8 @@
 
 Game xây dựng thành phố 3D phát triển từ bộ kit của Kenney, dùng Godot **4.6 stable**, hỗ trợ build **Android và iOS**.
 
+Có [agent `city-builder` cho Codex](docs/CITY_BUILDER_AGENT.md) để tiếp tục công việc theo plan, dùng các skill phù hợp và kiểm tra kết quả trước khi bàn giao.
+
 Định hướng đang triển khai: [kịch bản game — Từ con đường nhỏ](docs/GAME_SCENARIO.md), dựa trên [so sánh 7 game và plan tổng hợp](docs/GAME_RESEARCH_AND_MASTER_PLAN.md). Bản 0.4.0 đã có chiến dịch, gợi ý xây, model dịch vụ riêng và cư dân minh họa; xem [phạm vi bản trải nghiệm](docs/LIVING_CITY_IMPLEMENTATION.md).
 
 Khảo sát mới ngày 13/12/2026: [bảng so sánh chức năng 7 game mobile và roadmap cải thiện](docs/MOBILE_GAME_COMPARISON_AND_ROADMAP.md), gồm công cụ xây/sửa, chế độ tự do, ưu tiên tính năng và điều kiện chơi thử. Đây là đề xuất để chốt hướng, chưa thay đổi gameplay.
