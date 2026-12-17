@@ -38,6 +38,12 @@ static func make() -> Theme:
 		pressed.border_color = GREEN
 		pressed.set_border_width_all(2 if type in ["CardButton", "DockButton"] else 0)
 		theme.set_stylebox("pressed", type, pressed)
+		var focus: StyleBoxFlat = StyleBoxFlat.new()
+		focus.bg_color = Color(0, 0, 0, 0)
+		focus.border_color = GREEN
+		focus.set_border_width_all(3)
+		focus.set_corner_radius_all(18)
+		theme.set_stylebox("focus", type, focus)
 		theme.set_stylebox("disabled", type, panel(Color("e5e8df"), 16, 12, false))
 		theme.set_color("font_color", type, Color.WHITE if primary else INK)
 		theme.set_color("font_hover_color", type, Color.WHITE if primary else INK)
@@ -68,7 +74,7 @@ static func button(text: String, icon_name: String = "", variation: String = "Bu
 	result.text = text
 	result.theme_type_variation = variation
 	result.custom_minimum_size = Vector2(104, 84)
-	result.focus_mode = Control.FOCUS_NONE
+	result.focus_mode = Control.FOCUS_ALL
 	if not icon_name.is_empty():
 		result.icon = load("res://sprites/ui/%s.svg" % icon_name) as Texture2D
 		result.add_theme_constant_override("icon_max_width", 24)

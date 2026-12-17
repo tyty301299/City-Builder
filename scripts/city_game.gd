@@ -64,6 +64,21 @@ func _ready() -> void:
 	_show_menu_city()
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if not _menu_open:
+		return
+	if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
+		var availability: Dictionary = _slots.availability()
+		var action: String = "open_" if bool(availability.get(hud.selected_play_mode, false)) else "new_"
+		_action(action + hud.selected_play_mode)
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_ESCAPE and _started:
+		_action("resume")
+		get_viewport().set_input_as_handled()
+
+
 func _show_menu_city() -> void:
 	# Visual backdrop only: never enters the player's map, economy or save.
 	var sample := load("res://sample map/map.res") as DataMap

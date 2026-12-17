@@ -98,11 +98,7 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not input_enabled:
 		return
-	if event.is_action_pressed("structure_next"):
-		select_structure(wrapi(index + 1, 0, structures.size()))
-	elif event.is_action_pressed("structure_previous"):
-		select_structure(wrapi(index - 1, 0, structures.size()))
-	elif event.is_action_pressed("rotate"):
+	if event.is_action_pressed("rotate"):
 		rotate_selection()
 	elif event.is_action_pressed("demolish"):
 		set_mode(Mode.DEMOLISH)
@@ -117,6 +113,51 @@ func _unhandled_input(event: InputEvent) -> void:
 			confirm_selection()
 		elif event.keycode == KEY_ESCAPE:
 			cancel_selection()
+func _input(event: InputEvent) -> void:
+	if not input_enabled or not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if event.is_action_pressed("structure_next"):
+		select_structure(wrapi(index + 1, 0, structures.size()))
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("structure_previous"):
+		select_structure(wrapi(index - 1, 0, structures.size()))
+		get_viewport().set_input_as_handled()
+		return
+	if mode != Mode.VIEW and (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER):
+		confirm_selection()
+		get_viewport().set_input_as_handled()
+		return
+	if mode != Mode.VIEW and event.keycode == KEY_ESCAPE:
+		cancel_selection()
+		get_viewport().set_input_as_handled()
+		return
+	if mode not in [Mode.BUILD, Mode.MOVE, Mode.DEMOLISH]:
+		return
+	var offset := Vector2i.ZERO
+	match event.keycode:
+		KEY_LEFT: offset = Vector2i(-1, 0)
+		KEY_RIGHT: offset = Vector2i(1, 0)
+		KEY_UP: offset = Vector2i(0, -1)
+		KEY_DOWN: offset = Vector2i(0, 1)
+	if offset == Vector2i.ZERO:
+		return
+	_move_cell_selection(offset)
+	get_viewport().set_input_as_handled()
+
+
+func _move_cell_selection(offset: Vector2i) -> void:
+	if mode not in [Mode.BUILD, Mode.MOVE, Mode.DEMOLISH]:
+		return
+	if not has_selection:
+		if mode != Mode.MOVE:
+			selected_cell = Vector3i.ZERO
+		has_selection = true
+	selected_cell.x = clampi(selected_cell.x + offset.x, BuildRules.MIN_CELL, BuildRules.MAX_CELL)
+	selected_cell.z = clampi(selected_cell.z + offset.y, BuildRules.MIN_CELL, BuildRules.MAX_CELL)
+	selector.position = Vector3(selected_cell)
+	_update_selector()
+	selection_changed.emit()
 
 
 func select_structure(value: int) -> void:
