@@ -18,6 +18,8 @@ Hiện hành: **0.4.10 — [đường gợi ý tự ghép](docs/GUIDED_ROAD_QA.m
 
 Chạy source 0.4.10: mở `project.godot` bằng Godot và bấm F5 hoặc chạy [file mở bản hiện hành](scripts/run_preview.command). Script dùng save riêng `build/preview-data/`; app độc lập dùng thư mục dữ liệu người dùng của Godot, không tự nhập save từ source preview.
 
+Chạy QA trên iPhone Simulator bằng [`scripts/run_simulator.command`](scripts/run_simulator.command); app QA dùng bundle ID/data riêng để giữ thành phố của app thường nguyên vẹn. Xem [hướng dẫn và kết quả Simulator](docs/SIMULATOR_QA.md).
+
 Các artifact Mac lịch sử: `build/macos/CityBuilderLivingPreview.app`, `CityBuilderStoryPreview.app`, `CityBuilderPreviewV2.app`; đều chưa cập nhật lên source hiện hành. Xem [phân tích UI/UX](docs/GAME_UX_REVIEW.md). Bản Mac phục vụ xem thử; đích phát hành chính vẫn là iOS.
 
 Mở `project.godot` bằng Godot 4.6 rồi bấm F5. Trong menu chọn **Chiến dịch**, **Xây tự do** hoặc **Bản mẫu**, rồi bấm **Tạo** hoặc **Mở bản lưu**. Xây tự do mở sẵn toàn bộ công trình và không dùng tiền; nhà vẫn cần đường, điện và nước để đón cư dân.

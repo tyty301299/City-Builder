@@ -1,5 +1,13 @@
 # iOS Simulator QA — 0.4.10 / build 14
 
+## Luồng QA riêng — 17/12/2026
+
+- Thêm `./scripts/run_simulator.command` và `python3 scripts/build.py run-simulator`. Helper đối chiếu source fingerprint, version/build, kiến trúc, PCK và executable; cài app clone có bundle ID `com.example.citybuilder.simulatorqa` để dữ liệu QA tách khỏi app thường. Cache clone được kiểm tra trước khi dùng. Không reset/erase, gỡ hoặc terminate app thường.
+- Lượt đầu: export iOS lại theo source hiện hành, audit **696 kiểm tra game**; Python **24/24** đạt; Xcode **BUILD SUCCEEDED** cho Simulator x86_64. `simctl install` host timeout sau 60 giây, nhưng lần đọc sau xác nhận guest đã cài đúng bundle/version/build và hash PCK/executable. `simctl launch` trả PID 20623. Manifest: `build/evidence/ios-simulator/run-1797517563539217000/manifest.json`.
+- Đọc container xác nhận app thường dùng `6E3C33BF-4E22-490C-A26B-C39735D9A1BF`, QA dùng `8E3C2652-5860-4613-A346-466B634DD531`; bundle app cũng khác nhau. Lượt thứ hai bỏ qua install đúng, đọc lại identity cài và launch trả PID trong 3,2 giây: `build/evidence/ios-simulator/run-1797517841808338000/manifest.json`.
+- CUA nhìn thấy splash Kenney StarterKit; menu chưa hiện trong lượt quan sát. App log ghi tạo OpenGL ES 3.0 context; không có xác nhận từ ảnh rằng gameplay đã vào. Một truy vấn `simctl` giữa lúc đó báo CoreSimulatorService mất kết nối, sau đó `simctl list devices` hoạt động lại. Chưa kết luận nguyên nhân splash là app hay dịch vụ Simulator.
+- Thành phố thường chưa bị đụng tới; tạo gameplay/save-resume chưa thực hiện. Dừng nghiệm thu ở mức build, install, identity, container isolation và launch PID; cần tiếp tục chờ/điều tra splash rồi mới thử thao tác game.
+
 Ngày thực hiện: **16/12/2026**. Agent `city-builder` tiếp tục mốc F theo ưu tiên Simulator. Lượt đầu bị chặn bởi install timeout và điều khiển UI; **lượt kiểm tra tiếp theo đã mở được app 0.4.10/build 14 và quan sát menu/thành phố ban đầu**. Chưa nghiệm thu toàn bộ gameplay bằng thao tác tự động.
 
 ## Cập nhật: app đã mở được

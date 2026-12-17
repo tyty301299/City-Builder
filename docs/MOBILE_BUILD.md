@@ -64,6 +64,16 @@ Nếu có nhiều thiết bị, thêm `-s SERIAL` sau `adb`. Với package ID t�
 
 ## iOS: project Xcode và bản biên dịch chưa ký
 
+### Chạy nhanh trên iPhone Simulator
+
+```sh
+./scripts/run_simulator.command
+# Hoặc chọn rõ UDID và deadline:
+python3 scripts/build.py run-simulator --device 8EE46603-3BE2-4167-B299-15A5FEC917BC --simulator-timeout 240
+```
+
+Helper kiểm tra fingerprint source/PCK, export và compile Simulator khi cần, rồi cài/mở **City Builder QA** với bundle ID `com.example.citybuilder.simulatorqa`. App QA có data container riêng với app thường `com.example.citybuilder`, nên tạo save thử không ghi đè thành phố đang chơi. Mỗi lần cài có deadline, chỉ gửi install một lần; sau timeout helper đọc bundle thực tế trước khi quyết định bước tiếp. Helper không erase/reset Simulator, gỡ app hoặc terminate game thường. Log và manifest từng lần ở `build/evidence/ios-simulator/`. `status=launched` chỉ nghĩa là `simctl` trả PID; cần tự thấy menu và thao tác trong Simulator mới được tính là UI/gameplay đã nghiệm thu.
+
 ```sh
 python3 scripts/build.py export-ios --unsigned
 python3 scripts/build.py audit-pack --pack build/ios/CityBuilder.pck

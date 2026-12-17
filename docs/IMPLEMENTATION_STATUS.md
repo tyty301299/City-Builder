@@ -1,8 +1,14 @@
-# Trạng thái triển khai — cập nhật 16/12/2026
+# Trạng thái triển khai — cập nhật 17/12/2026
 
 Đây là prototype phát triển từ Kenney Starter Kit, ưu tiên iOS. Chưa phải bản 1.0 đã nghiệm thu hoặc đã phát hành.
 
-**Ưu tiên kiểm thử do chủ dự án chọn:** iOS Simulator trước cho các lượt tiếp tục plan. [Agent city-builder](CITY_BUILDER_AGENT.md) sẽ ưu tiên build hiện hành, UI/thao tác và save/resume trên Simulator; không chờ signing iPhone thật để bắt đầu. Lượt cập nhật ưu tiên chỉ xác nhận có runtime iOS 26.5 và app Simulator 0.4.10/build 14, chưa chạy phiên gameplay mới. Nghiệm thu máy thật/hiệu năng/phát hành vẫn ghi riêng.
+**Ưu tiên kiểm thử do chủ dự án chọn:** iOS Simulator trước cho các lượt tiếp tục plan. [Agent city-builder](CITY_BUILDER_AGENT.md) sẽ ưu tiên build hiện hành, UI/thao tác và save/resume trên Simulator; không chờ signing iPhone thật để bắt đầu. Đã thêm lệnh một bước, cài app QA tách data và kiểm chứng identity/container trên iPhone 17/iOS 26.5. Build/install/launch PID đạt; CUA mới thấy splash, menu và vòng gameplay/save-resume chưa đạt nghiệm thu. Nghiệm thu máy thật/hiệu năng/phát hành vẫn ghi riêng.
+
+## Luồng Simulator QA tách dữ liệu — 17/12/2026
+
+- Chạy `./scripts/run_simulator.command` hoặc `python3 scripts/build.py run-simulator --device 8EE46603-3BE2-4167-B299-15A5FEC917BC`. Helper kiểm fingerprint source/PCK, clone QA có bundle ID `com.example.citybuilder.simulatorqa`, đặt deadline cho boot/install và xác minh executable/PCK thực tế. App thường giữ container riêng; không reset hoặc gỡ app.
+- 24 kiểm tra Python đạt, 696 kiểm tra game đạt, audit PCK và Xcode Simulator x86_64 build thành công. Install host timeout sau 60 giây nhưng guest hoàn tất; kiểm tra xác nhận version 0.4.10/build 14, PCK/executable hash chính xác. Lần hai bỏ qua cài lại và launch trong 3,2 giây.
+- CUA quan sát splash lâu, chưa thấy menu; `CoreSimulatorService` từng báo mất kết nối rồi hồi phục. Vì vậy chỉ ghi nhận cài/đối chiếu/launch PID và tách data, **không** ghi nhận gameplay/save-resume. [Chi tiết manifest và container](SIMULATOR_QA.md).
 
 ## Agent city-builder kiểm tra Simulator — 16/12/2026
 

@@ -24,6 +24,43 @@ REPORTS = BUILD / "reports"
 VERSION_PREFIX = "4.6.stable"
 
 
+def source_fingerprint() -> str:
+    """Hash project/export inputs, excluding developer-only files and caches."""
+    excluded = {".git", ".godot", "build", ".agents", ".codex", ".aws", "docs", "tests", "screenshots", "__pycache__"}
+    digest = hashlib.sha256()
+    paths: list[Path] = []
+    for directory, directories, files in os.walk(ROOT):
+        directories[:] = sorted(name for name in directories if name not in excluded)
+        paths.extend(Path(directory) / name for name in files)
+    for path in sorted(paths):
+        relative = path.relative_to(ROOT)
+        if any(part in excluded for part in relative.parts) or path.is_symlink() or not path.is_file():
+            continue
+        if path.name in {".DS_Store"} or path.suffix == ".pyc":
+            continue
+        if path.stem.endswith("_review") or path.name.endswith("_review.gd.uid"):
+            continue
+        if relative.parts[0] == "scripts" and path.suffix not in {".gd", ".uid"}:
+            continue
+        if relative.parts[0].startswith("."):
+            continue
+        if path.suffix.lower() in {".md", ".py", ".command", ".sh"} and path.name not in {"project.godot", "export_presets.cfg"}:
+            continue
+        digest.update(relative.as_posix().encode() + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def simulator_app_current(app: Path, payload: Path, version: str, build: str) -> bool:
+    try:
+        info = plistlib.loads((app / "Info.plist").read_bytes())
+        return (info.get("CFBundleShortVersionString") == version and str(info.get("CFBundleVersion")) == build
+                and "iPhoneSimulator" in info.get("CFBundleSupportedPlatforms", [])
+                and (app / "CityBuilder.pck").read_bytes() == payload.read_bytes())
+    except (OSError, ValueError):
+        return False
+
+
 def editor_data_path(engine: Path) -> Path:
     # macOS locates self-contained data beside Godot.app, not inside Contents/.
     location = engine.parents[3] if engine.parent.name == "MacOS" and engine.parents[2].suffix == ".app" else engine.parent
@@ -340,6 +377,7 @@ def export_ios(engine: Path, template: Path, team: str, bundle: str, unsigned: b
     if not re.fullmatch(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", bundle) or (bundle.startswith("com.example.") and not unsigned):
         raise RuntimeError("Cần bundle ID riêng: --bundle-id hoặc CITY_BUNDLE_ID; không dùng com.example.")
     check(engine)
+    fingerprint = source_fingerprint()
     if engine.is_relative_to(BUILD) and (editor_data_path(engine).parent / "_sc_").is_file():
         installed = editor_data_path(engine) / "export_templates/4.6.stable/ios.zip"
         installed.parent.mkdir(parents=True, exist_ok=True)
@@ -364,6 +402,13 @@ def export_ios(engine: Path, template: Path, team: str, bundle: str, unsigned: b
     if not (project / "project.pbxproj").is_file() or not destination.with_suffix(".pck").is_file():
         raise RuntimeError("Export không tạo project Xcode/payload dự kiến. Kiểm tra log.")
     audit_pack(engine, destination.with_suffix(".pck"))
+    if source_fingerprint() != fingerprint:
+        raise RuntimeError("Source thay đổi trong lúc export iOS; cần export lại trước khi chạy Simulator.")
+    (destination.parent / "source-manifest.json").write_text(json.dumps({
+        "source_sha256": fingerprint,
+        "payload_sha256": hashlib.sha256(destination.with_suffix(".pck").read_bytes()).hexdigest(),
+        "export_mode": "debug", "engine": VERSION_PREFIX, "bundle_id": bundle,
+    }, indent=2) + "\n")
     print(f"Project iOS: {project}. Tiếp theo mở Xcode và chọn đích kiểm tra.")
     if unsigned:
         print("Đây là project kiểm tra biên dịch với bundle ID prototype; chưa có signing để cài iPhone/phân phối.")
@@ -462,9 +507,64 @@ def compile_ios(sdk: str) -> None:
     print(f"Biên dịch {sdk}/{architecture} xong; chưa install hoặc launch thiết bị.")
 
 
+def run_simulator(engine: Path, template: Path, device: str | None, timeout: int) -> None:
+    from ios_simulator import bundle_identity, launch_simulator, prepare_qa_app
+
+    payload = BUILD / "ios/CityBuilder.pck"
+    manifest_path = BUILD / "ios/source-manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text())
+        fresh_export = (manifest.get("source_sha256") == source_fingerprint()
+                        and manifest.get("payload_sha256") == hashlib.sha256(payload.read_bytes()).hexdigest()
+                        and manifest.get("export_mode") == "debug" and manifest.get("engine") == VERSION_PREFIX)
+    except (OSError, ValueError):
+        fresh_export = False
+    if not fresh_export:
+        print("Đang chuẩn bị payload iOS khớp source hiện hành…", flush=True)
+        export_ios(engine, template, "", "", unsigned=True)
+    version = re.search(r'^config/version="([^"]+)"$', (ROOT / "project.godot").read_text(), re.MULTILINE).group(1)
+    options = re.search(r'\[preset\.0\.options\]\n(.*?)(?=\n\[preset\.|\Z)', (ROOT / "export_presets.cfg").read_text(), re.DOTALL).group(1)
+    build = re.search(r'^application/version="([^"]+)"$', options, re.MULTILINE).group(1)
+    app = BUILD / "derived-iphonesimulator/Build/Products/Debug-iphonesimulator/CityBuilder.app"
+    if not simulator_app_current(app, payload, version, build):
+        compile_ios("iphonesimulator")
+    if not simulator_app_current(app, payload, version, build):
+        raise RuntimeError("App Simulator sau compile chưa khớp version/build/PCK hiện hành.")
+    identity = hashlib.sha256((app / "Info.plist").read_bytes() + payload.read_bytes()
+                              + (app / "CityBuilder").read_bytes()).hexdigest()[:20]
+    qa_destination = BUILD / "ios-simulator-qa" / identity / "CityBuilderQA.app"
+    source_identity = bundle_identity(app)
+    expected_qa = {**source_identity, "bundle_id": source_identity["bundle_id"] + ".simulatorqa"}
+    cache_valid = False
+    if qa_destination.is_dir():
+        try:
+            cached = bundle_identity(qa_destination)
+            cache_valid = all(cached.get(key) == value for key, value in expected_qa.items())
+        except (OSError, ValueError, RuntimeError):
+            cache_valid = False
+    if not cache_valid:
+        if qa_destination.exists():
+            qa_destination = qa_destination.parent / f"CityBuilderQA-repair-{time.time_ns()}.app"
+        prepare_qa_app(app, qa_destination)
+    source_hash = json.loads(manifest_path.read_text()).get("source_sha256")
+
+    def verify_source_unchanged() -> None:
+        if source_fingerprint() != source_hash:
+            raise RuntimeError("Source đã đổi trong lúc cài Simulator; payload hiện hành chưa được mở. Chạy lại để build mới.")
+
+    verify_source_unchanged()
+    report = launch_simulator(qa_destination, device=device, timeout=timeout,
+                              before_launch=verify_source_unchanged)
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    if report.get("status") != "launched":
+        raise RuntimeError("Chưa hoàn tất cài/mở app QA; xem manifest Simulator ở trên trước khi thử lại.")
+    run(["open", "-a", "Simulator"], "open-simulator", timeout=30)
+    print("Đã yêu cầu mở City Builder QA, dữ liệu tách khỏi app chơi thường. Cần quan sát menu trước khi nghiệm thu UI.")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["doctor", "check", "benchmark", "audit-pack", "audit-android", "prepare-template", "export-macos", "export-android", "export-ios", "compile-ios"])
+    parser.add_argument("command", choices=["doctor", "check", "benchmark", "audit-pack", "audit-android", "prepare-template", "export-macos", "export-android", "export-ios", "compile-ios", "run-simulator"])
     parser.add_argument("--godot")
     parser.add_argument("--frames", type=int, default=300, help="Số mẫu mỗi cảnh benchmark, 60–1800 (mặc định 300)")
     parser.add_argument("--pack", type=Path, help="PCK đã export để kiểm tra version, gameplay và loại trừ fixture")
@@ -480,6 +580,8 @@ def main() -> int:
     parser.add_argument("--macos-template", help="Đường dẫn macos.zip của Godot 4.6 stable")
     parser.add_argument("--unsigned", action="store_true", help="Chỉ chuẩn bị project kiểm tra; không ký/phân phối và không yêu cầu Team ID")
     parser.add_argument("--sdk", choices=["iphonesimulator", "iphoneos"], default="iphonesimulator")
+    parser.add_argument("--device", help="Tên hoặc UDID iPhone Simulator (mặc định ưu tiên iPhone đang boot)")
+    parser.add_argument("--simulator-timeout", type=int, default=240, help="Deadline boot/cài/mở Simulator, 10–1800 giây")
     args = parser.parse_args()
     try:
         if args.command == "audit-android":
@@ -494,6 +596,8 @@ def main() -> int:
         if args.command == "compile-ios":
             compile_ios(args.sdk)
             return 0
+        if args.command == "run-simulator" and not 10 <= args.simulator_timeout <= 1800:
+            parser.error("--simulator-timeout phải từ 10 đến 1800 giây")
         engine = engine_path(args.godot)
         version = subprocess.check_output([str(engine), "--version"], text=True).strip()
         if not version.startswith(VERSION_PREFIX):
@@ -514,6 +618,8 @@ def main() -> int:
             export_android(engine, template_path(args.android_template, "android_debug.apk"), args.package_id, sdk, java)
         elif args.command == "export-macos":
             export_macos(engine, template_path(args.macos_template, "macos.zip"))
+        elif args.command == "run-simulator":
+            run_simulator(engine, template, args.device, args.simulator_timeout)
         else:
             export_ios(engine, template, args.team_id, args.bundle_id, args.unsigned)
         return 0
