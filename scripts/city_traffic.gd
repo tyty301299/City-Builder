@@ -2,7 +2,9 @@ class_name CityTraffic
 extends Node3D
 ## Decorative road traffic. No trips, congestion, customers or simulation writes.
 ## Routes stay on connected road edges; vehicles keep to the right-hand lane,
-## ease off at turns and hold back behind the vehicle ahead.
+## ease off at turns and hold back behind the vehicle ahead. On sculpted land they
+## ride the road surface (terrain.surface_y, bridge decks included), pitch with the
+## slope and ease a little uphill / roll a little faster downhill.
 
 const CAR: PackedScene = preload("res://models/city_car.tscn")
 const SCOOTER: PackedScene = preload("res://models/scooter.tscn")
@@ -19,12 +21,18 @@ const KINDS: Array[String] = ["car", "scooter", "scooter", "car", "scooter", "ta
 const PAINT: Array[Color] = [Color("c8553d"), Color("edc76a"), Color("8fd3c1"), Color("f0a8a0"), Color("fffcf4"), Color("4fa6a8"), Color("7184a5")]
 const SHIRTS: Array[Color] = [Color("fffcf4"), Color("f0a8a0"), Color("8fd3c1"), Color("edc76a"), Color("7184a5"), Color("c8553d")]
 const HELMETS: Array[Color] = [Color("edc76a"), Color("fffcf4"), Color("d64933"), Color("4fa6a8")]
+## Grade response: speed scales by 1 - grade * SLOPE_PACE, kept within the clamp below.
+const SLOPE_PACE: float = 0.45
+const SLOPE_SLOWEST: float = 0.82
+const SLOPE_FASTEST: float = 1.12
 
 var active: bool = false
 var reduced_motion: bool = false
 var cars: Array[Dictionary] = []
 var _roads: Array[Vector2i] = []
 var _network: Dictionary = {}
+## Sculpted land under the roads; null means the old flat ground (menu backdrop, tests).
+var terrain: CityTerrain
 
 
 func rebuild(economy: CityEconomy, supported_population: int) -> void:
@@ -77,6 +85,8 @@ func _process(delta: float) -> void:
 			if bend < 0.7:
 				factor = lerpf(0.45, 1.0, clampf(distance / 0.42, 0.0, 1.0))
 		factor = minf(factor, _clearance(car))
+		# Subtle: a scooter labours a little up a hill and rolls a little faster down it.
+		factor *= clampf(1.0 - float(car.get("grade", 0.0)) * SLOPE_PACE, SLOPE_SLOWEST, SLOPE_FASTEST)
 		var remaining: float = step * float(car.speed) * factor
 		var hops: int = 0
 		while remaining > 0.0 and hops < route.size() + 1:
@@ -120,17 +130,40 @@ func _clearance(car: Dictionary) -> float:
 	return gap
 
 
+## Sits the vehicle on the road surface and pitches it along the slope (never rolls).
+## The grade comes from the surface half a body ahead and behind the centre.
 func _place(car: Dictionary) -> void:
 	var node: Node3D = car.node
-	node.position = _lane_point(car)
-	node.rotation.y = float(car.heading)
+	var point: Vector3 = _lane_point(car)
+	var heading: float = car.heading
+	var pitch: float = 0.0
+	var grade: float = 0.0
+	if terrain != null:
+		var reach: float = maxf(float(car.length) * 0.5, 0.1)
+		var forward := Vector3(sin(heading), 0.0, cos(heading)) * reach
+		var front: float = terrain.surface_y(point.x + forward.x, point.z + forward.z)
+		var back: float = terrain.surface_y(point.x - forward.x, point.z - forward.z)
+		grade = (front - back) / (reach * 2.0)
+		pitch = atan(grade)
+		point.y = terrain.surface_y(point.x, point.z) + ROAD_HEIGHT
+	car.grade = grade
+	node.position = point
+	# Euler order YXZ: yaw first, then pitch about the vehicle's own side axis.
+	node.rotation = Vector3(-pitch, heading, 0.0)
 
 
 ## Right-hand side of the direction of travel, offset from the real road centre.
+## The y is the flat-ground lane height; _place lifts it onto the surface.
 static func _lane_point(car: Dictionary) -> Vector3:
 	var heading: float = car.heading
 	var centre: Vector3 = car.position + Vector3(ROUTE_OFFSET, 0.0, ROUTE_OFFSET)
 	return Vector3(centre.x - cos(heading) * float(car.lane), ROAD_HEIGHT, centre.z + sin(heading) * float(car.lane))
+
+
+## Re-seat every vehicle after the land under the roads changed (also when paused).
+func reground() -> void:
+	for car: Dictionary in cars:
+		_place(car)
 
 
 func route_for(index: int) -> PackedVector3Array:
@@ -190,7 +223,8 @@ func _spawn(index: int) -> bool:
 
 func _free_at(spot: Vector3) -> bool:
 	for other: Dictionary in cars:
-		if (other.node as Node3D).position.distance_to(spot) < 0.45:
+		var at: Vector3 = (other.node as Node3D).position
+		if Vector2(at.x, at.z).distance_to(Vector2(spot.x, spot.z)) < 0.45:
 			return false
 	return true
 
