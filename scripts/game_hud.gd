@@ -23,9 +23,17 @@ const NAMES: Dictionary = {
 	"building-garage": "Cửa hàng góc phố", "grass": "Thảm cỏ",
 	"grass-trees": "Vườn cây", "grass-trees-tall": "Cây cao",
 	"service-power": "Trạm điện", "service-water": "Trạm nước",
+	# World landmarks (Kỳ quan tab).
+	"landmark-windmill": "Cối xay gió Hà Lan", "landmark-pagoda": "Chùa năm tầng Nhật Bản",
+	"landmark-brandenburg": "Cổng Brandenburg", "landmark-pisa": "Tháp nghiêng Pisa",
+	"landmark-bigben": "Tháp Big Ben", "landmark-arc": "Khải Hoàn Môn",
+	"landmark-liberty": "Tượng Nữ thần Tự do", "landmark-pyramids": "Kim tự tháp Ai Cập",
+	"landmark-colosseum": "Đấu trường La Mã", "landmark-basil": "Nhà thờ Thánh Basil",
+	"landmark-redeemer": "Tượng Chúa Cứu Thế", "landmark-taj": "Đền Taj Mahal",
+	"landmark-opera": "Nhà hát Opera Sydney", "landmark-eiffel": "Tháp Eiffel",
 }
-const CATEGORIES: Array[String] = ["Đường sá", "Nhà ở", "Kinh tế", "Dịch vụ", "Cảnh quan"]
-const CATEGORY_ICONS: Array[String] = ["road", "home", "shop", "services", "park"]
+const CATEGORIES: Array[String] = ["Đường sá", "Nhà ở", "Kinh tế", "Dịch vụ", "Cảnh quan", "Kỳ quan"]
+const CATEGORY_ICONS: Array[String] = ["road", "home", "shop", "services", "park", "landmark"]
 const MODE_LOOK: Dictionary = {
 	"campaign": ["building-small-a", Color("f6e3b0"), "3 chương · có ngân sách"],
 	"sandbox": ["pavement-fountain", Color("cdebdd"), "Miễn phí · mở mọi công trình"],
@@ -330,6 +338,12 @@ func initialize(catalog: Array[Structure]) -> void:
 		var name_label: Label = HUDTheme.heading(structure_name(i), 21)
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_label.clip_text = true
+		if name_label.text.length() > 15:
+			# Long names (landmarks) wrap onto two smaller lines instead of clipping.
+			name_label.add_theme_font_size_override("font_size", 17)
+			name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			name_label.clip_text = false
+			name_label.custom_minimum_size = Vector2(160, 42)
 		content.add_child(name_label)
 		var chip := PanelContainer.new()
 		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -374,7 +388,7 @@ func update_city(cash: int, index: int, mode: int, reason: String, inspecting: b
 		set_service_layer("")
 		set_project_visible(false)
 		if mode in [1, 3]:
-			_active_category = _category_for(_catalog[index].kind)
+			_active_category = _category_of(index)
 		close_catalog()
 	for i: int in range(_buttons.size()):
 		_buttons[i].set_pressed_no_signal(mode == 1 and index == i)
@@ -657,7 +671,7 @@ func close_catalog() -> void:
 func _choose_structure(index: int) -> void:
 	# Close the browser after choosing; keep only the contextual action bar.
 	close_catalog()
-	_active_category = _category_for(_catalog[index].kind)
+	_active_category = _category_of(index)
 	structure_selected.emit(index)
 	Audio.play("sounds/toggle.ogg", -28)
 
@@ -665,7 +679,7 @@ func _choose_structure(index: int) -> void:
 func _filter_catalog() -> void:
 	var count: int = 0
 	for i: int in range(_buttons.size()):
-		_buttons[i].visible = _category_for(_catalog[i].kind) == _active_category
+		_buttons[i].visible = _category_of(i) == _active_category
 		if _buttons[i].visible:
 			count += 1
 			if _catalog_open and _previews[i].texture == null:
@@ -739,6 +753,11 @@ func _toggle_catalog() -> void:
 		close_catalog()
 	else:
 		open_category(_active_category)
+
+
+## Landmarks have their own tab; everything else goes by kind.
+func _category_of(index: int) -> int:
+	return 5 if CityEconomy.is_landmark(_catalog[index]) else _category_for(_catalog[index].kind)
 
 
 func _category_for(kind: int) -> int:

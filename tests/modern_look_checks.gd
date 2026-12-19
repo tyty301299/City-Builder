@@ -78,7 +78,7 @@ func _structures(b: Node3D) -> void:
 	var ids: Array[String] = []
 	for structure: Structure in catalog:
 		ids.append(structure.resource_path.get_file().get_basename())
-	_check.call(ids == IDS, "structure ids and catalog order are unchanged, so saves still load")
+	_check.call(ids.slice(0, IDS.size()) == IDS, "structure ids and catalog order are unchanged (new items only append), so saves still load")
 	var bakes: bool = true
 	for item: int in range(catalog.size()):
 		var mesh: Mesh = b.gridmap.mesh_library.get_item_mesh(item)
