@@ -27,6 +27,8 @@ var _photo_sky: Dictionary = {}
 ## Player settings (preferences.cfg): see _load_settings.
 var settings: Dictionary = {"auto_cycle": true, "effects": 1.0, "ambience": 1.0, "quality": 0}
 var _default_msaa: int = Viewport.MSAA_2X
+var _default_scale: float = 1.0
+var _default_fps: int = 0
 var _daylight_node: Node
 const AMBIENCE_DB: float = -30.0
 ## Ambience is this much quieter at full night.
@@ -74,6 +76,8 @@ func _ready() -> void:
 	_setup_decor()
 	_setup_sculpt()
 	_default_msaa = get_viewport().msaa_3d
+	_default_scale = get_viewport().scaling_3d_scale
+	_default_fps = Engine.max_fps
 	_apply_settings()
 	hud.photo_hour_requested.connect(_on_photo_hour)
 	hud.volume_requested.connect(_on_volume)
@@ -1032,8 +1036,8 @@ func _apply_settings() -> void:
 		# "Tiết kiệm pin": no shadows, no MSAA, a lighter 3D resolution and 30 fps.
 		$Sun.shadow_enabled = not saver
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED if saver else _default_msaa
-		get_viewport().scaling_3d_scale = 0.8 if saver else 1.0
-		Engine.max_fps = 30 if saver else 0
+		get_viewport().scaling_3d_scale = minf(0.8, _default_scale) if saver else _default_scale
+		Engine.max_fps = 30 if saver else _default_fps
 	decor.shadows = not saver
 	var daylight: Node = _daylight()
 	if daylight != null and "auto_cycle" in daylight and not hud.is_photo():

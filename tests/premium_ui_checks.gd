@@ -57,6 +57,11 @@ func _painting(game: Node3D, tree: SceneTree) -> void:
 	game._action("decor")
 	_check.call(decor.active and hud._decor_layer.visible and not hud._dock_panel.visible and game.view.sculpting and not game.view.plain_view, "the tree brush replaces the dock and turns one finger into a brush")
 	_check.call(not b.life._markers.visible, "warning bubbles step aside while painting trees")
+	var center: Vector2 = game.get_viewport().get_visible_rect().size / 2.0
+	game.view.sculpt_started.emit(center)
+	var routed: bool = decor.stroke_active and not game.sculpt.stroke_active
+	game.view.sculpt_ended.emit(false)
+	_check.call(routed and not decor.stroke_active, "one-finger strokes go to the tree brush, not the land")
 	var cash: int = b.map.cash
 	var spot: Vector2 = _free_spot(game, Vector2(-7, -7))
 	game._action("decor_brush_%d" % CityDecorations.Brush.FOREST)
