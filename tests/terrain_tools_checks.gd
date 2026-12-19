@@ -290,6 +290,9 @@ func _camera(game: Node3D) -> void:
 	var b: Node3D = game.get_node("Builder")
 	var view: Node3D = game.view
 	view.set_process(false)
+	# Earlier checks may leave reduced motion on (a static); pans here assume full motion.
+	var was_reduced: bool = CityFeedback.motion_reduced
+	CityFeedback.motion_reduced = false
 	var terrain: CityTerrain = b.terrain
 	# Pan over the generated hill: the ground under the finger stays under the finger.
 	_aim(view, Vector3(-2, 0, -12), 34.0)
@@ -301,6 +304,7 @@ func _camera(game: Node3D) -> void:
 	view._drag_pointer(0, finish)
 	view._release_pointer(0, finish)
 	_check.call(grabbed is Vector3 and (grabbed as Vector3).y > 0.8 and view.camera.unproject_position(grabbed).distance_to(finish) < 3.0, "panning on a hill keeps the grabbed ground under the finger")
+	CityFeedback.motion_reduced = was_reduced
 	var peak := Vector3(-2, 0, -12.5)
 	for x: int in range(-8, 5):
 		if terrain.height_at(float(x), -12.5) > terrain.height_at(peak.x, peak.z):

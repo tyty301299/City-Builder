@@ -53,6 +53,8 @@ func _ready() -> void:
 static func hill_city(b: Node3D) -> DataMap:
 	var map: DataMap = b._fresh_city("campaign")
 	map.structures.clear()
+	# The fixture sculpts its own hill and lake on flat land, not on generated terrain.
+	map.terrain_heights = PackedFloat32Array()
 	map.plot_tier = CityDevelopment.max_tier()
 	map.population = 90
 	map.peak_population = 90

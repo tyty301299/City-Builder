@@ -77,7 +77,9 @@ func _process(delta: float) -> void:
 		_overscroll *= exp(-9.0 * delta)
 		if _overscroll.length_squared() < 0.0001:
 			_overscroll = Vector3.ZERO
-	_lift = _ground_lift() if CityFeedback.motion_reduced else lerpf(_lift, _ground_lift(), 1.0 - exp(-4.0 * delta))
+	# Hold the height while fingers are down so the grabbed ground never slides away.
+	if gesture.points.is_empty():
+		_lift = _ground_lift() if CityFeedback.motion_reduced else lerpf(_lift, _ground_lift(), 1.0 - exp(-4.0 * delta))
 	var weight: float = 1.0 - exp(-10.0 * delta)
 	position = position.lerp(camera_position + _soft(_overscroll) + Vector3(0.0, _lift, 0.0), weight)
 	rotation_degrees = rotation_degrees.lerp(camera_rotation, weight)
@@ -259,7 +261,7 @@ func _apply_gesture(change: Dictionary) -> void:
 			_clamp_pan()
 			# Past the edge the map follows the finger with growing resistance.
 			_overscroll = Vector3.ZERO if CityFeedback.motion_reduced else raw - camera_position
-			if CityFeedback.motion_reduced:
+			if CityFeedback.motion_reduced and gesture.points.is_empty():
 				_lift = _ground_lift()
 				lift.y = _lift
 			position = camera_position + _soft(_overscroll) + lift

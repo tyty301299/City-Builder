@@ -452,7 +452,14 @@ func undo() -> bool:
 	if _undo.is_empty():
 		return false
 	var state: Dictionary = _undo.pop_back()
-	heights = state.heights
+	# Built cells keep their current land: undo only rewinds sculpting, never a pad or road.
+	var restored: PackedFloat32Array = state.heights
+	for cell: Vector2i in _occupied:
+		var rect: Rect2i = cell_samples(cell)
+		for j: int in range(maxi(rect.position.y, 0), mini(rect.end.y, SIDE)):
+			for i: int in range(maxi(rect.position.x, 0), mini(rect.end.x, SIDE)):
+				restored[j * SIDE + i] = heights[j * SIDE + i]
+	heights = restored
 	water_level = float(state.water)
 	_upload(Rect2i(0, 0, SIDE, SIDE))
 	_sync_water()

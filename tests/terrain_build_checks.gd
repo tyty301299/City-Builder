@@ -22,6 +22,10 @@ func run(runner: Node) -> void:
 	b.simulation_enabled = false
 	b.feedback.reduced_motion = true
 	var land: CityTerrain = b.terrain
+	# New cities start on generated hills; these checks begin from flat land.
+	land.load_heights(PackedFloat32Array())
+	b.sync_terrain_pins(true)
+	await tree.process_frame
 	var view: CityStructuresView = b.structures_view
 	_check.call(view != null and not b.gridmap.visible and view.road_mesh_count() > 0, "the GridMap only holds data; the structures view draws the city")
 
