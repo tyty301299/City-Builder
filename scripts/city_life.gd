@@ -174,6 +174,8 @@ func _refresh_gathering(supported: int) -> void:
 func _refresh_markers() -> void:
 	_clear(_markers)
 	warning_cells.clear()
+	var groups: Dictionary = {}
+	var order: Array[String] = []
 	for cell: DataStructure in _state.structures:
 		var kind: int = _catalog[cell.structure].kind
 		if kind not in [CityEconomy.HOUSING, CityEconomy.COMMERCE, CityEconomy.POWER, CityEconomy.WATER]:
@@ -193,37 +195,97 @@ func _refresh_markers() -> void:
 		if message.is_empty():
 			continue
 		warning_cells[cell.position] = message
+		# One calm bubble per problem type per nearby cluster (seed ± 3 cells) instead of one per building.
+		var key: String = ""
+		for existing: String in order:
+			var origin: Vector2i = groups[existing].origin
+			if groups[existing].message == message and maxi(absi(origin.x - cell.position.x), absi(origin.y - cell.position.y)) <= 3:
+				key = existing
+				break
+		if key.is_empty():
+			key = str(order.size())
+			groups[key] = {"message": message, "cells": [], "height": 0.0, "origin": cell.position}
+			order.append(key)
+		(groups[key].cells as Array).append(cell.position)
+		groups[key].height = maxf(float(groups[key].height), _heights[cell.structure])
+	for key: String in order:
 		if _markers.get_child_count() >= MAX_MARKERS:
-			continue
-		_markers.add_child(_marker_bubble(message, Vector3(cell.position.x, _heights[cell.structure] + 0.12, cell.position.y), _markers.get_child_count()))
+			break
+		var group: Dictionary = groups[key]
+		var cells: Array = group.cells
+		var center := Vector2.ZERO
+		for point: Vector2i in cells:
+			center += Vector2(point)
+		center /= float(cells.size())
+		var anchor: Vector2i = cells[0]
+		for point: Vector2i in cells:
+			if Vector2(point).distance_squared_to(center) < Vector2(anchor).distance_squared_to(center):
+				anchor = point
+		_markers.add_child(_marker_bubble(str(group.message), Vector3(anchor.x, float(group.height) + 0.12, anchor.y), _markers.get_child_count(), cells.size()))
 
 
-## Round, colour-coded problem bubble that keeps a readable on-screen size at any zoom.
-func _marker_bubble(message: String, at: Vector3, index: int) -> Sprite3D:
+## Round, colour-coded problem bubble that keeps a readable on-screen size and shrinks when zoomed out.
+func _marker_bubble(message: String, at: Vector3, index: int, count: int) -> Sprite3D:
 	var icon: String = {"Đường": "road", "Điện": "power", "Nước": "water", "Công suất": "gauge", "Chờ dân": "people"}.get(message, "road")
 	var bubble := Sprite3D.new()
 	bubble.name = "Warning" + str(index)
 	bubble.texture = load("res://sprites/ui/marker_%s.svg" % icon) as Texture2D
 	bubble.position = at
-	bubble.fixed_size = true
-	bubble.pixel_size = 0.0002
 	bubble.offset = Vector2(0, bubble.texture.get_height() * 0.5)
-	bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	bubble.no_depth_test = true
-	bubble.shaded = false
 	bubble.render_priority = 10
-	bubble.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	bubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_marker_look(bubble)
 	bubble.set_meta("warning", message)
+	bubble.set_meta("rest", bubble.offset)
+	bubble.set_meta("count", count)
+	if count > 1:
+		# Count badge at the bubble's upper right, drawn above it.
+		var badge := Sprite3D.new()
+		badge.texture = load("res://sprites/ui/marker_badge.svg") as Texture2D
+		badge.offset = Vector2(38, bubble.texture.get_height() - 26)
+		badge.render_priority = 11
+		_marker_look(badge)
+		badge.set_meta("rest", badge.offset)
+		bubble.add_child(badge)
+		var number := Label3D.new()
+		number.text = str(count) if count < 10 else "9+"
+		number.font = load("res://fonts/lilita_one_regular.ttf") as Font
+		number.font_size = 40
+		number.outline_size = 0
+		number.modulate = Color.WHITE
+		number.offset = badge.offset + Vector2(0, 2)
+		number.render_priority = 12
+		number.outline_render_priority = 11
+		_marker_look(number)
+		number.set_meta("rest", number.offset)
+		bubble.add_child(number)
 	var tween: Tween = bubble.create_tween().set_loops()
 	var start: float = float(index) * 1.3
 	tween.tween_method(_bob_marker.bind(bubble), start, start + TAU, 1.8)
+	_bob_marker(start, bubble)
 	return bubble
 
 
+## Shared by the Sprite3D bubble/badge and the Label3D count.
+func _marker_look(node: GeometryInstance3D) -> void:
+	node.set("fixed_size", true)
+	node.set("pixel_size", 0.0002)
+	node.set("billboard", BaseMaterial3D.BILLBOARD_ENABLED)
+	node.set("no_depth_test", true)
+	node.set("shaded", false)
+	node.set("texture_filter", BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 func _bob_marker(phase: float, bubble: Sprite3D) -> void:
-	var rest: float = bubble.texture.get_height() * 0.5
-	bubble.offset.y = rest if reduced_motion or not active else rest + sin(phase) * 8.0
+	var lift: float = 0.0 if reduced_motion or not active else sin(phase) * 8.0
+	# Full size up close; about 70% when the whole town is in view, 60% at the farthest zoom.
+	var scale: float = 1.0
+	var camera: Camera3D = bubble.get_viewport().get_camera_3d() if bubble.is_inside_tree() else null
+	if camera != null:
+		scale = clampf(40.0 / maxf(camera.global_position.distance_to(bubble.global_position), 1.0), 0.6, 1.0)
+	for node: Node in [bubble] + bubble.get_children():
+		node.set("pixel_size", 0.0002 * scale)
+		node.set("offset", (node.get_meta("rest") as Vector2) + Vector2(0, lift))
 
 
 func _clear(parent: Node3D) -> void:

@@ -16,6 +16,8 @@ const MINT := Color("dff1e6")
 const WATER := Color("4fa6a8")
 const SHADE := Color(0.12, 0.09, 0.03, 0.22)
 const DISPLAY_PATH := "res://fonts/lilita_one_regular.ttf"
+const MIN_FONT: int = 21
+const TOUCH: float = 84.0
 
 static var _display: Font
 static var _heavy: Font
@@ -81,7 +83,7 @@ static func face(color: Color, radius: int, lip: Color, inset: float = 0.0, lip_
 
 static func make() -> Theme:
 	var theme := Theme.new()
-	theme.default_font_size = 20
+	theme.default_font_size = 24
 	theme.set_color("font_color", "Label", INK)
 	theme.set_stylebox("panel", "PanelContainer", panel())
 	theme.set_constant("separation", "HBoxContainer", 10)
@@ -140,7 +142,7 @@ static func make() -> Theme:
 		theme.set_color("icon_hover_pressed_color", type, pressed_font)
 		theme.set_color("icon_disabled_color", type, Color("a8a392"))
 		theme.set_constant("h_separation", type, 8)
-		theme.set_font_size("font_size", type, 19)
+		theme.set_font_size("font_size", type, 24)
 	theme.set_font("font", "PrimaryButton", heavy_font())
 	theme.set_font("font", "DangerButton", heavy_font())
 	theme.set_font("font", "GoldButton", heavy_font())
@@ -161,37 +163,42 @@ static func make() -> Theme:
 	theme.set_color("font_pressed_color", "CheckButton", INK)
 	theme.set_color("font_hover_pressed_color", "CheckButton", INK)
 	theme.set_color("font_focus_color", "CheckButton", INK)
-	theme.set_font_size("font_size", "CheckButton", 18)
+	theme.set_font_size("font_size", "CheckButton", 24)
+	for item: String in ["checked", "checked_disabled"]:
+		theme.set_icon(item, "CheckButton", load("res://sprites/ui/toggle_on.svg") as Texture2D)
+	for item: String in ["unchecked", "unchecked_disabled"]:
+		theme.set_icon(item, "CheckButton", load("res://sprites/ui/toggle_off.svg") as Texture2D)
 	# Embedded confirmation window.
 	var window: StyleBoxFlat = panel(SURFACE, 24, 0)
 	window.shadow_size = 24
 	window.shadow_color = Color(0, 0, 0, 0.3)
 	window.expand_margin_top = 52
 	window.set_expand_margin_all(14)
-	window.expand_margin_top = 60
+	window.expand_margin_top = 68
 	theme.set_stylebox("embedded_border", "Window", window)
 	theme.set_stylebox("embedded_unfocused_border", "Window", window)
 	theme.set_font("title_font", "Window", heavy_font())
-	theme.set_font_size("title_font_size", "Window", 22)
+	theme.set_font_size("title_font_size", "Window", 27)
 	theme.set_color("title_color", "Window", INK)
-	theme.set_constant("title_height", "Window", 48)
+	theme.set_constant("title_height", "Window", 56)
 	var blank := ImageTexture.create_from_image(Image.create_empty(1, 1, false, Image.FORMAT_RGBA8))
 	theme.set_icon("close", "Window", blank)
 	theme.set_icon("close_pressed", "Window", blank)
 	theme.set_stylebox("panel", "AcceptDialog", panel(SURFACE, 0, 8, false))
 	theme.set_constant("buttons_separation", "AcceptDialog", 14)
-	theme.set_constant("buttons_min_width", "AcceptDialog", 170)
-	theme.set_constant("buttons_min_height", "AcceptDialog", 80)
+	theme.set_constant("buttons_min_width", "AcceptDialog", 200)
+	theme.set_constant("buttons_min_height", "AcceptDialog", 84)
 	theme.set_stylebox("panel", "TooltipPanel", panel(INK, 10, 10, false))
 	theme.set_color("font_color", "TooltipLabel", SURFACE)
-	theme.set_font_size("font_size", "TooltipLabel", 16)
+	theme.set_font_size("font_size", "TooltipLabel", 21)
 	return theme
 
 
 static func label(text: String, size: int, color: Color = INK) -> Label:
 	var result := Label.new()
 	result.text = text
-	result.add_theme_font_size_override("font_size", size)
+	# iPhone landscape: 1 unit is about 0.54 pt, so 21 px is the ~11 pt floor.
+	result.add_theme_font_size_override("font_size", maxi(size, MIN_FONT))
 	result.add_theme_color_override("font_color", color)
 	result.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return result
@@ -242,11 +249,11 @@ static func button(text: String, icon_name: String = "", variation: String = "Bu
 	var result := Button.new()
 	result.text = text
 	result.theme_type_variation = variation
-	result.custom_minimum_size = Vector2(84, 80)
+	result.custom_minimum_size = Vector2(84, 84)
 	result.focus_mode = Control.FOCUS_ALL
 	if not icon_name.is_empty():
 		result.icon = load("res://sprites/ui/%s.svg" % icon_name) as Texture2D
-		result.add_theme_constant_override("icon_max_width", 26)
+		result.add_theme_constant_override("icon_max_width", 28)
 		result.expand_icon = true
 	return result
 
@@ -254,9 +261,9 @@ static func button(text: String, icon_name: String = "", variation: String = "Bu
 ## Icon-only round button; the label lives on as tooltip and accessibility name.
 static func round_button(icon_name: String, description: String) -> Button:
 	var result: Button = button("", icon_name, "RoundButton")
-	result.custom_minimum_size = Vector2(80, 80)
+	result.custom_minimum_size = Vector2(84, 84)
 	result.tooltip_text = description
 	result.accessibility_name = description
 	result.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	result.add_theme_constant_override("icon_max_width", 30)
+	result.add_theme_constant_override("icon_max_width", 32)
 	return result
