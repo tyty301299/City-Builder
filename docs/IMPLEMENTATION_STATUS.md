@@ -1,8 +1,8 @@
-# Trạng thái triển khai — cập nhật 17/12/2026
+# Trạng thái triển khai — cập nhật 19/12/2026
 
 Đây là prototype phát triển từ Kenney Starter Kit, ưu tiên iOS. Chưa phải bản 1.0 đã nghiệm thu hoặc đã phát hành.
 
-**Ưu tiên kiểm thử do chủ dự án chọn:** iOS Simulator trước cho các lượt tiếp tục plan. [Agent city-builder](CITY_BUILDER_AGENT.md) sẽ ưu tiên build hiện hành, UI/thao tác và save/resume trên Simulator; không chờ signing iPhone thật để bắt đầu. Đã thêm lệnh một bước, cài app QA tách data và kiểm chứng identity/container trên iPhone 17/iOS 26.5. Build/install/launch PID đạt; CUA mới thấy splash, menu và vòng gameplay/save-resume chưa đạt nghiệm thu. Nghiệm thu máy thật/hiệu năng/phát hành vẫn ghi riêng.
+**Ưu tiên iOS Simulator.** Bản QA trên iPhone 17/iOS 26.5 đã qua build, cài đặt và mở menu. Khi Simulator dùng Apple Software Renderer, helper chọn chế độ nhẹ và tắt nền 3D trong menu. [Số đo và giới hạn](SIMULATOR_QA.md) cho thấy menu vẫn chậm. Thao tác mở save qua CUA chưa thành công trên bản mới. Mốc F còn mở.
 
 ## Luồng Simulator QA tách dữ liệu — 17/12/2026
 

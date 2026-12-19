@@ -214,6 +214,9 @@ def launch_simulator(app: Path, *, device: Optional[str] = None,
         env = os.environ.copy()
         # Do not inherit a QA request from an unrelated parent process.
         env.pop("SIMCTL_CHILD_CITY_BUILDER_QA_SLOT", None)
+        if expected["bundle_id"].endswith(".simulatorqa"):
+            env["SIMCTL_CHILD_CITY_BUILDER_RENDER"] = "light"
+            report["requested_render_profile"] = "light"
         report["stdout"] = str((directory / "app-stdout.log").resolve())
         report["stderr"] = str((directory / "app-stderr.log").resolve())
         output = require(call(["xcrun", "simctl", "launch", "--stdout=" + report["stdout"],

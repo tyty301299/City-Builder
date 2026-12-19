@@ -1,5 +1,21 @@
 # iOS Simulator QA — 0.4.10 / build 14
 
+## Menu trên Apple Software Renderer — 19/12/2026
+
+Godot 4.6 debug, iPhone 17 iOS 26.5 x86_64, cửa sổ 2622 × 1206. Helper `run-simulator` truyền `CITY_BUILDER_RENDER=light` khi mở bundle QA. Trên iOS Simulator dùng renderer phần mềm, game giữ HUD ở độ phân giải cũ, đặt tỉ lệ 3D 0,5, tắt MSAA 3D và bóng mặt trời, giới hạn 30 FPS. Menu bỏ cảnh mẫu và tạm tắt 3D. Hàm `_start()` bật lại 3D khi chơi.
+
+Mỗi lần mở mới bỏ qua 3 tín hiệu `process_frame` rồi ghi 30 khoảng thời gian bằng đồng hồ đơn điệu vào `user://simulator-light.jsonl`. Đơn vị trong file là µs. Bảng dùng ms, P95 và P99 lấy theo thứ hạng làm tròn lên. Đây là nhịp xử lý đầu phiên của Godot, chưa đo FPS hiển thị hoặc thời gian phản hồi chạm.
+
+| Menu | PID | Trung vị | P95 | P99 | Vượt 33,3 ms |
+|---|---:|---:|---:|---:|---:|
+| Chế độ nhẹ còn nền 3D | 41453 | 1864,4 | 3916,6 | 17040,8 | 30/30 |
+| Bỏ nền 3D | 42114 | 333,4 | 486,0 | 1199,4 | 30/30 |
+| Bỏ nền 3D, mở lại | 42375 | 329,5 | 1029,0 | 1838,0 | 30/30 |
+
+Lượt `baseline` giữ cấu hình gốc chưa ghi đủ nhóm 10 mẫu đầu trước khi cập nhật. Không ước tính mức cải thiện so với bản gốc. Dữ liệu cục bộ trong `build/evidence/ios-simulator/` ở `run-1797679588336705000/light.jsonl` và `run-1797681545463998000/{flat,repeat}.jsonl`.
+
+24 kiểm tra Python và 696 kiểm tra game đạt. Đã audit PCK, build, cài và quan sát menu. CUA chọn cửa sổ iPhone 17 qua Window nhưng mục chuyển phím trong I/O vẫn bị vô hiệu hóa. KP Enter và chạm Mở bản lưu chưa đưa vào thành phố. Save QA còn $9.910 và 6 ô đường. Cần kiểm chứng chuyển sang 3D khi mở save và thao tác gameplay. Chưa đo trên máy thật.
+
 ## Luồng QA riêng — 17/12/2026
 
 - Thêm `./scripts/run_simulator.command` và `python3 scripts/build.py run-simulator`. Helper đối chiếu source fingerprint, version/build, kiến trúc, PCK và executable; cài app clone có bundle ID `com.example.citybuilder.simulatorqa` để dữ liệu QA tách khỏi app thường. Cache clone được kiểm tra trước khi dùng. Không reset/erase, gỡ hoặc terminate app thường.

@@ -5,6 +5,7 @@ extends Node3D
 @onready var hud: CanvasLayer = $CanvasLayer
 var _started: bool = false
 var _menu_open: bool = true
+var _flat_simulator_menu := false
 var _backgrounded: bool = false
 var _story_open: bool = false
 var _showcase: GridMap
@@ -19,6 +20,10 @@ var _project_placement: bool = false
 
 
 func _ready() -> void:
+	if OS.has_feature("ios") and OS.has_environment("SIMULATOR_UDID"):
+		var profile := OS.get_environment("CITY_BUILDER_RENDER")
+		if profile in ["light", "baseline"]:
+			_setup_simulator_render(profile)
 	_plot_material = (($Ground.mesh as PlaneMesh).material as ShaderMaterial).duplicate() as ShaderMaterial
 	$Ground.material_override = _plot_material
 	if DisplayServer.get_name() != "headless":
@@ -61,7 +66,49 @@ func _ready() -> void:
 	builder.placement_committed.connect(_on_placement_committed)
 	_refresh()
 	_open_menu()
-	_show_menu_city()
+	if not _flat_simulator_menu:
+		_show_menu_city()
+
+
+func _setup_simulator_render(profile: String) -> void:
+	var viewport := get_viewport()
+	_flat_simulator_menu = profile == "light" and RenderingServer.get_video_adapter_name().contains("Software")
+	if _flat_simulator_menu:
+		# Reduce software rasterization cost while keeping the HUD at native resolution.
+		viewport.msaa_3d = Viewport.MSAA_DISABLED
+		viewport.scaling_3d_scale = 0.5
+		$Sun.shadow_enabled = false
+		Engine.max_fps = 30
+	var report := FileAccess.open("user://simulator-" + profile + ".jsonl", FileAccess.WRITE)
+	if report == null:
+		return
+	report.store_line(JSON.stringify({
+		"profile": profile, "pid": OS.get_process_id(), "adapter": RenderingServer.get_video_adapter_name(),
+		"window": str(get_window().size), "scale": viewport.scaling_3d_scale,
+		"msaa": viewport.msaa_3d, "shadows": $Sun.shadow_enabled, "cap": Engine.max_fps,
+		"flat_menu": _flat_simulator_menu,
+	}))
+	report.flush()
+	_measure_simulator_frames(report)
+
+
+func _measure_simulator_frames(report: FileAccess) -> void:
+	# Bound diagnostics to startup. Measure engine intervals, including stalls.
+	for warmup in range(3):
+		await get_tree().process_frame
+	var previous := Time.get_ticks_usec()
+	for batch in range(3):
+		var intervals := PackedInt64Array()
+		var menu := _menu_open
+		for frame in range(10):
+			await get_tree().process_frame
+			var now := Time.get_ticks_usec()
+			intervals.append(now - previous)
+			previous = now
+		report.store_line(JSON.stringify({"menu": menu and _menu_open, "frame_us": intervals}))
+		report.flush()
+		previous = Time.get_ticks_usec()
+	report.close()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -186,6 +233,8 @@ func _refresh() -> void:
 
 func _open_menu() -> void:
 	_menu_open = true
+	if _flat_simulator_menu:
+		get_viewport().disable_3d = true
 	hud.cancel_confirmation()
 	_story_open = false
 	hud.hide_story()
@@ -206,6 +255,8 @@ func _open_menu() -> void:
 
 
 func _start() -> void:
+	if _flat_simulator_menu:
+		get_viewport().disable_3d = false
 	if is_instance_valid(_showcase):
 		remove_child(_showcase)
 		_showcase.queue_free()
