@@ -25,6 +25,8 @@ var zoom: float = 42.0
 var gesture := MapGesture.new()
 var input_enabled: bool = true
 var road_drawing: bool = false
+## Double-tap zoom only in plain view mode; build tools use quick taps to pick cells.
+var plain_view: bool = true
 var _drawing_pointer: int = -2
 var _touches_down: Dictionary = {}
 var _glide := Vector3.ZERO
@@ -300,7 +302,9 @@ func _release_pointer(id: int, screen_position: Vector2) -> void:
 	elif tap and not road_drawing:
 		world_tapped.emit(screen_position)
 		var now: int = Time.get_ticks_msec()
-		if now - _last_tap_msec < DOUBLE_TAP_MSEC and screen_position.distance_to(_last_tap_position) < DOUBLE_TAP_DISTANCE:
+		if not plain_view:
+			_last_tap_msec = -100000
+		elif now - _last_tap_msec < DOUBLE_TAP_MSEC and screen_position.distance_to(_last_tap_position) < DOUBLE_TAP_DISTANCE:
 			_last_tap_msec = -100000
 			zoom_step_at(screen_position)
 		else:

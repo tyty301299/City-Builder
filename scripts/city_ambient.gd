@@ -52,7 +52,7 @@ func _ready() -> void:
 func set_area(centre: Vector3, radius: float) -> void:
 	_centre = centre
 	_radius = clampf(radius, 3.0, 6.0)
-	if not reduced_motion:
+	if is_node_ready() and not reduced_motion:
 		_update_birds()
 
 

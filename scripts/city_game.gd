@@ -142,6 +142,7 @@ func _show_menu_city() -> void:
 	for cell: DataStructure in sample.structures:
 		if cell.structure >= 0 and cell.structure < builder.structures.size() and BuildRules.contains(cell.position):
 			_showcase.set_cell_item(Vector3i(cell.position.x, 0, cell.position.y), cell.structure, cell.orientation)
+	_showcase.add_child(CityLife.backdrop(sample, builder.structures, builder.gridmap.mesh_library, builder.feedback.reduced_motion))
 	view.frame_cells(_showcase.get_used_cells(), true)
 
 
@@ -177,6 +178,7 @@ func _refresh() -> void:
 	if builder.mode != builder.Mode.BUILD or builder.structures[builder.index].resource_path.get_file().get_basename() != CityNeighborhood.FOUNTAIN_ID:
 		_project_placement = false
 	view.road_drawing = builder.mode == builder.Mode.ROAD
+	view.plain_view = builder.mode == builder.Mode.VIEW
 	$Ground.visible = builder.mode != builder.Mode.VIEW
 	var expansion: Dictionary = CityDevelopment.expansion_plan(builder.map)
 	_plot_material.set_shader_parameter("owned_half", float(CityDevelopment.plot_size(builder.map.plot_tier)) / 2.0)

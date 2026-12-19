@@ -86,6 +86,24 @@ func _ready() -> void:
 		_coin_origin.append(Vector3.ZERO)
 
 
+## Still life for the menu backdrop: the sample city as if fully settled, with
+## residents and vehicles placed but frozen (the menu pauses the city), no coins
+## or warning labels. Visual only; nothing here reaches the player's map.
+static func backdrop(sample: DataMap, catalog: Array[Structure], library: MeshLibrary, motion_reduced: bool) -> CityLife:
+	var state := sample.duplicate(true) as DataMap
+	var economy := CityEconomy.new()
+	economy.rebuild(state, catalog)
+	state.play_mode = "showcase"
+	state.population = economy.target_population
+	var life := CityLife.new()
+	life.name = "BackdropLife"
+	life.reduced_motion = motion_reduced
+	life.configure(catalog, library)
+	life.set_markers_visible(false)
+	life.rebuild(state, economy)
+	return life
+
+
 func configure(catalog: Array[Structure], library: MeshLibrary) -> void:
 	_catalog = catalog
 	for i: int in range(catalog.size()):
@@ -141,13 +159,13 @@ func _process(delta: float) -> void:
 	var step: float = minf(delta, 0.25)
 	var turn_weight: float = 1.0 - exp(-9.0 * step)
 	for walker: Dictionary in walkers:
-		var route: PackedVector3Array = walker.route
+		var path: PackedVector3Array = walker.path
 		var position_value: Vector3 = walker.position
 		var segment: int = walker.segment
 		var remaining: float = step * float(walker.speed)
 		var hops: int = 0
-		while remaining > 0.0 and hops < route.size() + 1:
-			var target: Vector3 = route[(segment + 1) % route.size()]
+		while remaining > 0.0 and hops < path.size() + 1:
+			var target: Vector3 = path[(segment + 1) % path.size()]
 			var direction: Vector3 = target - position_value
 			var distance: float = direction.length()
 			if distance > 0.001:
@@ -155,7 +173,7 @@ func _process(delta: float) -> void:
 			if distance <= remaining:
 				position_value = target
 				remaining -= distance
-				segment = (segment + 1) % route.size()
+				segment = (segment + 1) % path.size()
 				hops += 1
 			else:
 				position_value = position_value.move_toward(target, remaining)
@@ -174,12 +192,46 @@ func _process(delta: float) -> void:
 
 func _place_walker(walker: Dictionary) -> void:
 	var node: Node3D = walker.node
-	var heading: float = walker.heading
-	var side: float = float(walker.side) * SIDEWALK
-	var centre: Vector3 = walker.position - Vector3(ROUTE_OFFSET, 0.0, ROUTE_OFFSET)
-	# Keep to one kerb of the road relative to the walking direction; a small bounce sells the step.
-	node.position = Vector3(centre.x - cos(heading) * side, GROUND + absf(sin(float(walker.phase))) * 0.012, centre.z + sin(heading) * side)
-	node.rotation.y = heading
+	# A small bounce sells the step.
+	node.position = walker.position + Vector3(0.0, absf(sin(float(walker.phase))) * 0.012, 0.0)
+	node.rotation.y = float(walker.heading)
+
+
+## The kerb line a walker follows: offset from the road centre on one side, around
+## curved corner tiles on a real arc (the asphalt curves around the inner corner),
+## and back along the same kerb instead of crossing the road at the turnaround.
+func kerb_path(route: PackedVector3Array, side: float) -> PackedVector3Array:
+	var centres := PackedVector3Array()
+	# Only the outbound half; the route retraces the same cells on the way back.
+	for i: int in range(route.size() / 2 + 1):
+		centres.append(route[i] - Vector3(ROUTE_OFFSET, 0.0, ROUTE_OFFSET))
+	var path := PackedVector3Array()
+	var kerb: float = side
+	for i: int in range(centres.size()):
+		var centre: Vector3 = centres[i]
+		var d_in: Vector3 = (centre - centres[i - 1]) if i > 0 else (centres[i + 1] - centre if centres.size() > 1 else Vector3.BACK)
+		var d_out: Vector3 = (centres[i + 1] - centre) if i < centres.size() - 1 else d_in
+		var offset_in: Vector3 = Vector3(-d_in.z, 0.0, d_in.x) * kerb * SIDEWALK
+		if i == 0 or i == centres.size() - 1:
+			# Walk ends turn around on the shared tile edge, whatever shape the tile is.
+			path.append(centre + (d_out if i == 0 else -d_in) * 0.5 + offset_in)
+		elif d_out.is_equal_approx(-d_in):
+			# Dead end inside the route: turn around on the same kerb.
+			path.append(centre + offset_in)
+			kerb = -kerb
+		elif d_out.is_equal_approx(d_in):
+			path.append(centre + offset_in)
+		else:
+			var pivot: Vector3 = centre + (d_out - d_in) * 0.5
+			var radius: float = 0.5 - SIDEWALK if offset_in.dot(pivot - centre) > 0.0 else 0.5 + SIDEWALK
+			for k: int in range(5):
+				var angle: float = k / 4.0 * PI * 0.5
+				path.append(pivot + (-d_out * cos(angle) + d_in * sin(angle)) * radius)
+	for i: int in range(path.size() - 2, -1, -1):
+		path.append(path[i])
+	for i: int in range(path.size()):
+		path[i].y = GROUND
+	return path
 
 
 func _spawn(index: int) -> void:
@@ -198,10 +250,11 @@ func _spawn(index: int) -> void:
 		node.add_child(leg)
 		legs.append(leg)
 	_people.add_child(node)
-	var initial: int = index % (route.size() - 1)
-	var direction: Vector3 = route[initial + 1] - route[initial]
-	var walker: Dictionary = {"node": node, "route": route, "segment": initial, "position": route[initial],
-		"heading": atan2(direction.x, direction.z), "goal": atan2(direction.x, direction.z), "side": 1.0 if index % 2 == 0 else -1.0,
+	var path: PackedVector3Array = kerb_path(route, 1.0 if index % 2 == 0 else -1.0)
+	var initial: int = index % (path.size() - 1)
+	var direction: Vector3 = path[initial + 1] - path[initial]
+	var walker: Dictionary = {"node": node, "route": route, "path": path, "segment": initial, "position": path[initial],
+		"heading": atan2(direction.x, direction.z), "goal": atan2(direction.x, direction.z),
 		"phase": float(index), "speed": 0.42 + (index % 3) * 0.06, "left_leg": legs[0], "right_leg": legs[1]}
 	_place_walker(walker)
 	walkers.append(walker)

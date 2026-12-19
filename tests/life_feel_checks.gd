@@ -12,6 +12,12 @@ func run(runner: Node) -> void:
 	b.save_path = ProjectSettings.globalize_path("res://build/test-data/life-feel-%d/city-v1.json" % Time.get_ticks_usec())
 	runner.add_child(game)
 	await runner.get_tree().process_frame
+	var backdrop: CityLife = game.get_node_or_null("MenuShowcase/BackdropLife")
+	_check.call(backdrop != null and not backdrop.walkers.is_empty() and not backdrop.traffic.cars.is_empty() and not backdrop.active and backdrop._earners.is_empty() and b.gridmap.get_used_cells().is_empty(), "menu backdrop shows the settled sample with residents and traffic, frozen and separate from the player's map")
+	var sample := load("res://sample map/map.res") as DataMap
+	var economy := CityEconomy.new()
+	economy.rebuild(sample, b.structures)
+	_check.call(sample.population == 0 and economy.target_population > 0 and economy.power > 0 and economy.water > 0, "bundled sample has connected power and water so Bản mẫu fills with residents")
 	game._action("create_sandbox")
 	b.simulation_enabled = false
 	b.set_process(false)
@@ -74,6 +80,20 @@ func _camera(game: Node3D) -> void:
 		view._press_pointer(0, start)
 		view._release_pointer(0, start)
 	_check.call(taps.size() == 2 and is_equal_approx(view.zoom, maxf(view.MIN_ZOOM, zoom_before * view.DOUBLE_TAP_ZOOM)), "double tap zooms in one step and still reports both taps")
+	var b: Node3D = game.builder
+	for mode: int in [b.Mode.BUILD, b.Mode.DEMOLISH, b.Mode.MOVE, b.Mode.ROAD]:
+		b.set_mode(mode)
+		b.selection_changed.emit()
+		view.set_zoom(60.0)
+		for i: int in range(2):
+			view._press_pointer(0, start)
+			view._release_pointer(0, start)
+		_check.call(is_equal_approx(view.zoom, 60.0), "a quick second tap in build tool %d picks a cell instead of zooming" % mode)
+		view.reset_gestures()
+	b.cancel_selection()
+	b.set_mode(b.Mode.VIEW)
+	b.selection_changed.emit()
+	_check.call(view.plain_view, "leaving the build tools re-enables double-tap zoom")
 	view.world_tapped.disconnect(receive)
 	view.reset_gestures()
 	view._last_tap_msec = -100000
@@ -130,6 +150,8 @@ func _life(game: Node3D) -> void:
 	_put(map, Vector2i(-6, 1), 15)
 	_put(map, Vector2i(6, 1), 16)
 	_put(map, Vector2i(-6, -1), 11)
+	for cell: Vector2i in [Vector2i(7, 0), Vector2i(7, -1), Vector2i(7, -2)]:
+		_put(map, cell, 0)
 	b._apply_map(map)
 	b.simulation_enabled = false
 	var life: CityLife = b.life
@@ -151,10 +173,16 @@ func _life(game: Node3D) -> void:
 	_check.call(apart, "vehicles never spawn on top of each other")
 	var on_kerb: bool = not life.walkers.is_empty()
 	for walker: Dictionary in life.walkers:
-		var centre: Vector3 = walker.position - Vector3(CityLife.ROUTE_OFFSET, 0.0, CityLife.ROUTE_OFFSET)
-		var offset: Vector3 = (walker.node as Node3D).position - centre
-		on_kerb = on_kerb and absf(Vector2(offset.x, offset.z).length() - CityLife.SIDEWALK) < 0.01
-	_check.call(on_kerb, "residents walk along the kerb, not the middle of the road")
+		for point: Vector3 in walker.path:
+			on_kerb = on_kerb and _off_asphalt(b.economy.connected_roads, point)
+	# A route through the curved corner at (7, 0), on both kerbs.
+	var corner_route := PackedVector3Array()
+	for cell: Vector2i in [Vector2i(5, 0), Vector2i(6, 0), Vector2i(7, 0), Vector2i(7, -1), Vector2i(7, -2), Vector2i(7, -1), Vector2i(7, 0), Vector2i(6, 0), Vector2i(5, 0)]:
+		corner_route.append(Vector3(cell.x + CityLife.ROUTE_OFFSET, CityLife.GROUND, cell.y + CityLife.ROUTE_OFFSET))
+	for side: float in [1.0, -1.0]:
+		for point: Vector3 in life.kerb_path(corner_route, side):
+			on_kerb = on_kerb and _off_asphalt(b.economy.connected_roads, point)
+	_check.call(on_kerb, "residents walk along the kerb, around curved corners, never across the asphalt")
 	_check.call(life._idle.get_child_count() > 0 and life._idle.get_child_count() <= CityLife.MAX_IDLE, "a few shoppers idle in front of connected shops")
 	_check.call(not life._earners.is_empty(), "earning homes and shops are known for coin pops")
 	var before: Dictionary = SaveStore.encode(b.snapshot(), b.structures)
@@ -202,6 +230,26 @@ func _life(game: Node3D) -> void:
 	_put(map, Vector2i(0, -1), 11)
 	b._apply_map(map)
 	_check.call(b.life._earners.is_empty(), "free-build cities earn nothing, so no coins pop")
+
+
+## True when a point sits at least kerb distance from the road centre line of its tile
+## (straight tiles: the axis; L-shaped tiles: the quarter arc). Junctions are not judged.
+static func _off_asphalt(roads: Dictionary, point: Vector3) -> bool:
+	var cell := Vector2i(roundi(point.x), roundi(point.z))
+	if not roads.has(cell):
+		return false
+	var links: Array[Vector2i] = []
+	for direction: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
+		if roads.has(cell + direction):
+			links.append(direction)
+	var local := Vector2(point.x - cell.x, point.z - cell.y)
+	if links.size() == 2 and links[0] == -links[1]:
+		var across := Vector2(-links[0].y, links[0].x)
+		return absf(local.dot(across)) >= 0.4
+	if links.size() == 2:
+		var pivot := Vector2(links[0] + links[1]) * 0.5
+		return absf(local.distance_to(pivot) - 0.5) >= 0.4
+	return true
 
 
 func _put(map: DataMap, position: Vector2i, item: int) -> void:
