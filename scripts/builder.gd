@@ -24,6 +24,7 @@ var active_slot: String = "campaign"
 var input_enabled: bool = true
 var simulation_enabled: bool = false
 var economy := CityEconomy.new()
+var _offline_sources: Dictionary = {}
 var _dirty: bool = false
 var _elapsed: float = 0.0
 var _save_debounce: Timer
@@ -647,6 +648,12 @@ func _update_selector() -> void:
 		_move_material.albedo_color = Color(1.0, 0.72, 0.18, 0.65)
 	if feedback != null:
 		feedback.show_coverage(Vector2i(selected_cell.x, selected_cell.z), economy.connected_home_cells, mode == Mode.BUILD and has_selection and structures[index].kind == CityEconomy.PARK)
+		var item: int = gridmap.get_cell_item(selected_cell) if mode == Mode.VIEW and has_selection else -1
+		if item >= 0 and structures[item].kind == CityEconomy.HOUSING:
+			var height := gridmap.mesh_library.get_item_mesh(item).get_aabb().end.y
+			feedback.explain_home(Vector3(selected_cell) + Vector3.UP * height, home_hint())
+		else:
+			feedback.explain_home(Vector3.ZERO, "")
 
 
 func _get_mesh(scene: PackedScene) -> Mesh:
@@ -660,12 +667,20 @@ func _autosave() -> void:
 
 func _mark_dirty() -> void:
 	_dirty = true
+	if OS.has_feature("ios"):
+		# Commit after the edit and its rewards, before a possible suspension.
+		call_deferred("_autosave")
 	_save_debounce.start()
 
 
 func _rebuild_economy() -> void:
 	var state: DataMap = snapshot()
 	economy.rebuild(state, structures)
+	_offline_sources.clear()
+	for entry: DataStructure in state.structures:
+		var kind: int = structures[entry.structure].kind
+		if kind in [CityEconomy.POWER, CityEconomy.WATER] and not economy._next_to_road(entry.position):
+			_offline_sources[kind] = true
 	life.rebuild(state, economy)
 	CityScenario.validate_stability(map, economy)
 	if map.population <= economy.target_population:
@@ -743,6 +758,22 @@ func sale_advice() -> String:
 	return "Dỡ bỏ miễn phí · Không hoàn tiền trong chế độ tự do" if map.is_creative() else "Hoàn lại 50%% giá xây · Chi phí vận hành sau bán $%d/kỳ" % projected.upkeep
 
 
+func home_hint() -> String:
+	var cell := Vector2i(selected_cell.x, selected_cell.z)
+	if not economy._next_to_road(cell):
+		return "Thiếu đường\nNối sát nhà về lối vào"
+	# Utilities are shared. Never invent a per-house occupancy value.
+	var source: int = CityEconomy.POWER if economy.power <= economy.water else CityEconomy.WATER
+	var name := "điện" if source == CityEconomy.POWER else "nước"
+	if economy.target_population < economy.housing_capacity:
+		if _offline_sources.has(source):
+			return "Thiếu %s\nNối đường vào trạm %s" % [name, name]
+		return "Thiếu %s\nĐặt trạm %s cạnh đường nối" % [name, name]
+	if map.population == 0 and economy.target_population > 0:
+		return "Đủ dịch vụ\nĐang đón cư dân"
+	return ""
+
+
 func describe_selected() -> String:
 	var item: int = gridmap.get_cell_item(selected_cell)
 	if item == -1:
@@ -751,8 +782,9 @@ func describe_selected() -> String:
 	var status: String = "Đã nối đường" if economy._next_to_road(Vector2i(selected_cell.x, selected_cell.z)) else "Chưa nối đường vào"
 	if structure.kind == CityEconomy.ROAD:
 		status = "Đường đã nối" if economy.connected_roads.has(Vector2i(selected_cell.x, selected_cell.z)) else "Đoạn đường chưa nối vào thành phố"
-	elif structure.kind == CityEconomy.HOUSING and status == "Đã nối đường":
-		status = economy.need(map)
+	elif structure.kind == CityEconomy.HOUSING:
+		var hint := home_hint()
+		status = economy.need(map) if hint.is_empty() else hint.replace("\n", " · ")
 	elif structure.kind == CityEconomy.COMMERCE:
 		return status + " · Trang trí thương mại, không thu/chi tiền" if map.is_creative() else "%s · Toàn thành phố có $%d nhu cầu/$%d năng lực bán hàng mỗi kỳ" % [status, economy.commercial_revenue(map.population), economy.commercial_income]
 	return "%s · Công suất/sức chứa %d · Miễn phí" % [status, structure.capacity] if map.is_creative() else "%s · Công suất/sức chứa %d · Chi phí $%d/10 giây" % [status, structure.capacity, structure.upkeep]

@@ -20,6 +20,8 @@ func run(runner: Node) -> void:
 	game._open_menu()
 	game._action("open_sandbox")
 	await _mixed_touches(game, runner)
+	_ios_foreground(game)
+	_load_resume(game)
 	_full_plot(game)
 	b._dirty = false
 	b._save_debounce.stop()
@@ -135,6 +137,40 @@ func _mixed_touches(game: Node3D, runner: Node) -> void:
 	view.world_tapped.disconnect(receive)
 	await runner.get_tree().process_frame
 	_check.call(view.gesture.points.is_empty(), "deferred releases leave no accepted touch pointers")
+
+
+func _ios_foreground(game: Node3D) -> void:
+	var b: Node3D = game.builder
+	var before := SaveStore.encode(b.snapshot(), b.structures)
+	b.begin_road()
+	b.preview_road(Vector2i.ZERO, Vector2i(3, 0))
+	game.view.gesture.press(0, Vector2(640, 350))
+	b._dirty = true
+	game._ios_resume = "previous-foreground"
+	game._check_ios_resume()
+	_check.call(b.mode == b.Mode.VIEW and not b.has_selection and game.view.gesture.points.is_empty(), "iOS foreground without a focus callback cancels the pending road and touch")
+	_check.call(game.view.input_enabled and b.simulation_enabled and not b._dirty and SaveStore.encode(b.snapshot(), b.structures) == before, "foreground fallback saves committed state and restores controls")
+	b.begin_road()
+	game._check_ios_resume()
+	_check.call(b.mode == b.Mode.ROAD, "the same foreground marker cannot cancel the next edit")
+	b.cancel_selection()
+
+
+func _load_resume(game: Node3D) -> void:
+	var probe := preload("res://tests/device/load_probe.gd").new()
+	probe.game = game
+	probe.b = game.builder
+	probe.log_file = FileAccess.open(game.builder.save_path + ".frames", FileAccess.WRITE_READ)
+	probe.resume_marker = "previous-foreground"
+	probe.last = 1
+	probe.elapsed = 60000000
+	probe.last_save = probe.elapsed
+	probe.frames.append(20000)
+	probe._draw()
+	_check.call(probe.elapsed == 0 and probe.last_save == 0 and probe.frames.is_empty(), "UIKit return resets load timing before counting the suspended interval")
+	probe.log_file.seek(0)
+	_check.call(JSON.parse_string(probe.log_file.get_line()).event == "frames" and JSON.parse_string(probe.log_file.get_line()).event == "return", "load report closes the interrupted batch before marking a new run")
+	probe.free()
 
 
 func _full_plot(game: Node3D) -> void:

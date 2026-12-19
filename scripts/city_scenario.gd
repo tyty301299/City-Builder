@@ -4,6 +4,36 @@ extends RefCounted
 
 const CAMPAIGN: CityCampaign = preload("res://content/campaign.tres")
 const STABLE_CYCLES: int = 3
+const MEDALS := ["Đô thị 400 dân", "Phố xanh", "Thành phố thịnh vượng"]
+
+
+static func challenge(map: DataMap, economy: CityEconomy) -> Dictionary:
+	var stage := map.city_medals
+	if stage >= MEDALS.size():
+		return {"title": "Thành phố kiểu mẫu", "caption": "3/3 HUY CHƯƠNG", "status": "Đã hoàn thành mọi thử thách", "line": "Tiếp tục chỉnh trang khu phố theo ý thích.", "category": 4, "progress": 1.0}
+	var goal := 400
+	var value := mini(map.population, economy.target_population)
+	var category := 1
+	var text := "%d/400 cư dân" % value
+	var hint := "Nâng cấp nhà và nối thêm đường để đón 400 cư dân."
+	if stage == 0 and mini(economy.power, economy.water) < 400:
+		category = 3
+		hint = "Tăng công suất điện và nước lên 400 rồi mở rộng nhà ở."
+	elif stage == 1:
+		goal = 20
+		value = economy.homes_with_park
+		category = 4
+		text = "%d/20 nhà gần công viên" % value
+		hint = "Đưa công viên đến gần 20 nhà đã nối đường. Xem lớp Công viên để tìm khu còn thiếu."
+	elif stage == 2:
+		goal = 800
+		category = 3 if mini(economy.power, economy.water) < goal else 1
+		var healthy := economy.happiness >= 90 and economy.revenue(map.population) >= economy.upkeep
+		if not healthy:
+			value = mini(value, goal - 1)
+		text = "%d/800 dân · %d/90%% · %s" % [map.population, economy.happiness, "đủ thu" if economy.revenue(map.population) >= economy.upkeep else "đang lỗ"]
+		hint = "Đạt 800 dân, hài lòng từ 90% và thu đủ chi. Ưu tiên dịch vụ và công viên."
+	return {"title": MEDALS[stage], "caption": "THỬ THÁCH %d/3" % (stage + 1), "status": text, "line": hint, "category": category, "progress": clampf(float(value) / goal, 0.0, 1.0)}
 
 
 static func current(map: DataMap) -> Dictionary:
@@ -66,6 +96,10 @@ static func advance(map: DataMap, economy: CityEconomy, settled: bool) -> int:
 		return 0
 	validate_stability(map, economy)
 	var objective: Dictionary = current(map)
+	if settled and objective.is_empty() and map.city_medals < MEDALS.size() and challenge(map, economy).progress >= 1.0:
+		map.city_medals += 1
+		map.cash = mini(2000000000, map.cash + 500)
+		return 500
 	if settled and uses_stability(objective) and conditions_met(objective, map, economy):
 		map.stable_cycles = mini(STABLE_CYCLES, map.stable_cycles + 1)
 	var reward: int = 0
@@ -85,7 +119,7 @@ static func guidance(map: DataMap, economy: CityEconomy) -> Dictionary:
 		return {"title": "Thành phố theo ý anh", "caption": "XÂY TỰ DO" if map.play_mode == "sandbox" else "KHÁM PHÁ BẢN MẪU", "line": "Xây miễn phí, mở tất cả công trình. Nhà vẫn cần đường, điện và nước để đón cư dân.", "status": economy.need(map), "category": 3, "progress": 0.0}
 	var objective: Dictionary = current(map)
 	if objective.is_empty():
-		return {"title": "Thành phố của anh", "caption": "BA CHƯƠNG ĐÃ HOÀN THÀNH", "line": "Tiếp tục xây và chỉnh trang theo ý thích.", "status": economy.need(map), "category": 4, "progress": 1.0}
+		return challenge(map, economy)
 	var status: String = ""
 	var category: int = int(objective.category)
 	var progress: float = 0.0

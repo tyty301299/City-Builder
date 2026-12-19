@@ -7,6 +7,7 @@ var _started: bool = false
 var _menu_open: bool = true
 var _flat_simulator_menu := false
 var _backgrounded: bool = false
+var _ios_resume := ""
 var _story_open: bool = false
 var _showcase: GridMap
 var _slots: CitySlots
@@ -20,6 +21,9 @@ var _project_placement: bool = false
 
 
 func _ready() -> void:
+	set_process(OS.has_feature("ios"))
+	set_process_input(OS.has_feature("ios"))
+	_ios_resume = OS.get_environment("CITY_IOS_RESUME")
 	if OS.has_feature("ios") and OS.has_environment("SIMULATOR_UDID"):
 		var profile := OS.get_environment("CITY_BUILDER_RENDER")
 		if profile in ["light", "baseline"]:
@@ -486,6 +490,27 @@ func _restore_land_camera() -> void:
 		view.rotation_degrees = view.camera_rotation
 		view.camera.position = Vector3(0, 0, view.zoom)
 	_land_camera.clear()
+
+
+func _process(_delta: float) -> void:
+	_check_ios_resume()
+
+
+func _input(_event: InputEvent) -> void:
+	_check_ios_resume()
+
+
+func _check_ios_resume() -> void:
+	var marker := OS.get_environment("CITY_IOS_RESUME")
+	if marker == _ios_resume:
+		return
+	_ios_resume = marker
+	# Some iOS runs stop drawing without delivering a Godot focus-out.
+	# Clear pending gestures before the next input can commit a stale edit.
+	if not _backgrounded:
+		_notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+		builder._autosave()
+		_notification(NOTIFICATION_APPLICATION_FOCUS_IN)
 
 
 func _notification(what: int) -> void:

@@ -17,6 +17,7 @@ static func encode(map: DataMap, catalog: Array[Structure]) -> Dictionary:
 		"population": map.population, "peak_population": map.peak_population,
 		"cycle_seconds": map.cycle_seconds,
 		"completed_objectives": map.completed_objectives.duplicate(),
+		"city_medals": map.city_medals,
 		"seen_stories": map.seen_stories.duplicate(),
 		"stable_cycles": map.stable_cycles, "shortage_seconds": map.shortage_seconds}
 
@@ -67,6 +68,11 @@ static func decode(value: Variant, catalog: Array[Structure]) -> DataMap:
 		if not _read_progress(document, result):
 			return null
 	if result.is_creative() and (not result.completed_objectives.is_empty() or not result.seen_stories.is_empty()):
+		return null
+	if not _integer(document.get("city_medals", 0), 0, CityScenario.MEDALS.size()):
+		return null
+	result.city_medals = int(document.get("city_medals", 0))
+	if result.city_medals > 0 and (result.is_creative() or not CityScenario.current(result).is_empty()):
 		return null
 	result.peak_population = maxi(result.peak_population, result.population)
 	for entry: Variant in cells:

@@ -15,6 +15,18 @@ spec.loader.exec_module(build)
 
 
 class BuildFreshnessTests(unittest.TestCase):
+    def test_ios_foreground_observer_installed_once(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary)
+            for name in ("dummy.cpp", "dummy.swift"):
+                (source / name).write_text("// generated\n")
+            build.install_ios_lifecycle(source)
+            build.install_ios_lifecycle(source)
+            swift = (source / "dummy.swift").read_text()
+            self.assertTrue(swift.startswith("// generated"))
+            self.assertEqual(swift.count("UIApplication.willEnterForegroundNotification"), 1)
+            self.assertEqual((source / "dummy.cpp").read_text().count("static void city_lifecycle()"), 1)
+
     def test_game_changes_invalidate_but_reports_and_fixtures_do_not(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

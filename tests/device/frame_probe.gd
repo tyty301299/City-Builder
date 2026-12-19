@@ -13,6 +13,12 @@ func _ready() -> void:
 	if not OS.has_feature("ios") or OS.has_environment("SIMULATOR_UDID"):
 		queue_free()
 		return
+	if OS.get_environment("CITY_QA_SESSION") in ["force", "recover"]:
+		call_deferred("_force_check")
+		return
+	if OS.get_environment("CITY_QA_SESSION") in ["load", "interrupt", "reload"]:
+		add_child(load("res://load_probe.gd").new())
+		return
 	report = FileAccess.open("user://qa-frames.jsonl", FileAccess.WRITE)
 	if report:
 		RenderingServer.frame_post_draw.connect(_drawn)
@@ -25,6 +31,61 @@ func _state(data: DataMap, builder: Node) -> Dictionary:
 	result.cells.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a.x < b.x if a.x != b.x else a.z < b.z)
 	return result
+
+
+func _force_check() -> void:
+	var game := get_tree().current_scene
+	var b: Node = game.builder
+	var mode := OS.get_environment("CITY_QA_SESSION")
+	var root := ProjectSettings.globalize_path("user://qa-force")
+	DirAccess.make_dir_recursive_absolute(root)
+	game._slots = CitySlots.new(root.path_join("city-v1.json"))
+	b.save_path = game._slots.path_for("campaign")
+	b.set_process(false)
+	var path: String = game._slots.path_for("sandbox")
+	var checks := {}
+	var expected := root.path_join("expected.json")
+	if mode == "force":
+		game._action("create_sandbox")
+		if game._menu_open or b.save_path != path:
+			return
+		var states := []
+		for x in [2, 3]:
+			b.begin_road()
+			b.preview_road(Vector2i(x, 0), Vector2i(x, 0))
+			b.confirm_selection()
+			await get_tree().process_frame
+			await get_tree().process_frame
+			states.append(JSON.stringify(_state(b.snapshot(), b)))
+		var file := FileAccess.open(expected, FileAccess.WRITE)
+		file.store_string(JSON.stringify(states))
+		file.close()
+		b.begin_road()
+		b.preview_road(Vector2i(4, 0), Vector2i(5, 0))
+		checks.pending = b.has_selection and not b._dirty
+		checks.committed = b.gridmap.get_used_cells().size() == 5
+	else:
+		var states: Array = JSON.parse_string(FileAccess.get_file_as_string(expected))
+		game._action("open_sandbox")
+		if game._menu_open or b.save_path != path:
+			return
+		checks.primary = JSON.stringify(_state(b.snapshot(), b)) == states[1] and b.gridmap.get_used_cells().size() == 5
+		checks.no_preview = not b.has_selection and b.mode == b.Mode.VIEW
+		# Only corrupt a disposable copy, never the source or a player's slot.
+		var damaged := root.path_join("damaged.json")
+		if DirAccess.copy_absolute(path + ".bak", damaged + ".bak") != OK:
+			return
+		var broken := FileAccess.open(damaged, FileAccess.WRITE)
+		broken.store_string("{")
+		broken.close()
+		b.save_path = damaged
+		checks.backup = b.load_city() and JSON.stringify(_state(b.snapshot(), b)) == states[0] and b.gridmap.get_used_cells().size() == 4
+		checks.repaired = checks.backup and b.save_city(true) == OK and b.load_city() and JSON.stringify(_state(b.snapshot(), b)) == states[0]
+		b.save_path = path
+		checks.original = b.load_city() and JSON.stringify(_state(b.snapshot(), b)) == states[1]
+	var out := FileAccess.open("user://qa-" + mode + ".json", FileAccess.WRITE)
+	out.store_string(JSON.stringify({"pid": OS.get_process_id(), "checks": checks}))
+	out.close()
 
 
 func _check_campaign() -> void:

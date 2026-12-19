@@ -76,7 +76,7 @@ func run(runner: Node) -> void:
 	_check.call(first.status == CityServiceView.WARNING and second.status == CityServiceView.WARNING, "partial global supply warns all connected homes without inventing per-home allocation")
 	game._action("service_parks")
 	_check.call(not game.service_overlay.coverage.is_empty() and game.service_overlay._coverage_batch.multimesh.instance_count <= CityServiceOverlay.MAX_CELLS, "park coverage renders as a bounded batch")
-	for size: Vector2i in [Vector2i(667, 375), Vector2i(844, 390), Vector2i(1280, 720)]:
+	for size: Vector2i in preload("res://tests/mobile_sizes.gd").MOBILE_SIZES:
 		runner.get_tree().root.size = size
 		await runner.get_tree().process_frame
 		await runner.get_tree().process_frame

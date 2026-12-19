@@ -5,7 +5,8 @@ extends Node3D
 const CAR: PackedScene = preload("res://models/city_car.tscn")
 const MAX_CARS: int = 6
 const DIRECTIONS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
-const COLORS: Array[Color] = [Color("d08145"), Color("e6d5a3"), Color("508c9e"), Color("ad6765")]
+const COLORS: Array[Color] = [Color("d08145"), Color("e6d5a3"), Color("508c9e"), Color("ad6765"), Color("4ba988"), Color("9b82cf")]
+const KINDS: Array[String] = ["sedan", "minibus", "pickup"]
 
 var active: bool = false
 var reduced_motion: bool = false
@@ -39,6 +40,9 @@ func _process(delta: float) -> void:
 	if not active or reduced_motion:
 		return
 	for car: Dictionary in cars:
+		if car.wait_seconds > 0.0:
+			car.wait_seconds = maxf(0.0, car.wait_seconds - delta)
+			continue
 		var node: Node3D = car.node
 		var route: PackedVector3Array = car.route
 		var remaining: float = clampf(delta, 0.0, 0.25) * float(car.speed)
@@ -53,6 +57,9 @@ func _process(delta: float) -> void:
 				node.position = target
 				remaining -= distance
 				car.segment = (int(car.segment) + 1) % route.size()
+				if car.kind == "minibus" and car.segment == route.size() / 2:
+					car.wait_seconds = 1.6
+					break
 				hops += 1
 			else:
 				node.position = node.position.move_toward(target, remaining)
@@ -98,7 +105,19 @@ func _spawn(index: int) -> void:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = COLORS[index % COLORS.size()]
 	(node.get_node("Body") as MeshInstance3D).material_override = material
-	cars.append({"node": node, "route": route, "segment": initial, "speed": 0.8 + (index % 3) * 0.1})
+	var kind := KINDS[index % KINDS.size()]
+	var cabin: Node3D = node.get_node("Cabin")
+	# Reuse the same four meshes for each silhouette.
+	if kind == "minibus":
+		node.scale = Vector3(1.12, 1.25, 1.55)
+		cabin.scale = Vector3(1.08, 1.1, 1.85)
+		cabin.position.z = 0.0
+	elif kind == "pickup":
+		node.scale.z = 1.18
+		cabin.scale = Vector3(1.0, 1.2, 0.72)
+		cabin.position.z = 0.055
+	cars.append({"node": node, "route": route, "segment": initial, "kind": kind,
+		"wait_seconds": 0.0, "speed": 0.68 if kind == "minibus" else 0.86 + (index % 3) * 0.08})
 
 
 func _clear() -> void:

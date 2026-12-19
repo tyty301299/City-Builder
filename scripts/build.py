@@ -401,6 +401,7 @@ def export_ios(engine: Path, template: Path, team: str, bundle: str, unsigned: b
     # the requested .zip path. Require the actual project and game payload.
     if not (project / "project.pbxproj").is_file() or not destination.with_suffix(".pck").is_file():
         raise RuntimeError("Export không tạo project Xcode/payload dự kiến. Kiểm tra log.")
+    install_ios_lifecycle(destination.parent / "CityBuilder")
     audit_pack(engine, destination.with_suffix(".pck"))
     if source_fingerprint() != fingerprint:
         raise RuntimeError("Source thay đổi trong lúc export iOS; cần export lại trước khi chạy Simulator.")
@@ -412,6 +413,19 @@ def export_ios(engine: Path, template: Path, team: str, bundle: str, unsigned: b
     print(f"Project iOS: {project}. Tiếp theo mở Xcode và chọn đích kiểm tra.")
     if unsigned:
         print("Đây là project kiểm tra biên dịch với bundle ID prototype; chưa có signing để cài iPhone/phân phối.")
+
+
+def install_ios_lifecycle(source: Path) -> None:
+    """Attach the foreground observer to the generated Xcode target."""
+    marker = "// CityBuilder lifecycle\n"
+    for name, code in {
+        "dummy.swift": (ROOT / "native/ios_lifecycle.swift").read_text(),
+        "dummy.cpp": 'extern "C" void city_watch_lifecycle();\n'
+                     '__attribute__((constructor)) static void city_lifecycle() { city_watch_lifecycle(); }\n',
+    }.items():
+        path = source / name
+        original = path.read_text().split(marker, 1)[0].rstrip()
+        path.write_text(original + "\n\n" + marker + code)
 
 
 def export_macos(engine: Path, template: Path) -> None:

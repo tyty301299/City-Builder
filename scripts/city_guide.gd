@@ -10,7 +10,7 @@ static func suggest(map: DataMap, economy: CityEconomy, catalog: Array[Structure
 		return {"message": economy.need(map)}
 	var objective: Dictionary = CityScenario.current(map)
 	if objective.is_empty():
-		return {"message": "Ba chương đã hoàn thành. Hãy tiếp tục xây theo ý thích."}
+		return {"message": CityScenario.challenge(map, economy).line}
 	if economy.connected_roads.is_empty():
 		return {"message": "Hãy bắt đầu thành phố mới để có đường vào, hoặc mở bản đã lưu."}
 	var kind: int = CityEconomy.HOUSING

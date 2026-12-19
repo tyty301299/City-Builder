@@ -2,9 +2,17 @@
 
 Đây là prototype phát triển từ Kenney Starter Kit, ưu tiên iOS. Chưa phải bản 1.0 đã nghiệm thu hoặc đã phát hành.
 
-**iPhone 11 thật.** Bản 0.4.10 build 14 đã cài và mở được. Chủ máy xác nhận thao tác chạm ban đầu. [Thử trên máy thật](MOBILE_ARTIFACTS.md) đã lưu và mở lại bản sao chiến dịch qua hai tiến trình, kéo và zoom tự động 30 giây trên 7 ô đạt 59,99 lần vẽ/giây. Mốc F còn mở cho tải lớn, thao tác tay sau chỉnh camera, Android và người chơi mới.
+**iPhone 11 thật.** [Thử tải 20 phút trên 1.024 ô](IPHONE11_LOAD.md) đạt trung bình 59,58 lần vẽ/giây, còn một lần khựng 1,12 giây cần điều tra. Đã sửa lỗi giữ preview khi chuyển ứng dụng và khóa máy, kiểm tra lại trên iPhone và mở lại Sandbox. [Kiểm tra cảm ứng và chiến dịch](MOBILE_ARTIFACTS.md) đã đạt 12/12. Mốc F còn mở cho kiểm tra Android, người chơi mới và hoàn thiện bản phân phối.
 
 **iOS Simulator.** Bản QA trên iPhone 17/iOS 26.5 đã qua build, cài đặt và mở menu. Khi Simulator dùng Apple Software Renderer, helper chọn chế độ nhẹ và tắt nền 3D trong menu. [Số đo và giới hạn](SIMULATOR_QA.md) cho thấy menu vẫn chậm. Phiên logic riêng đạt 33/33 kiểm tra khi tắt vẽ.
+
+## Cập nhật sau thử tải ngày 19/12/2026
+
+- [Buộc dừng trên iPhone 11 và thử bản dự phòng](IPHONE11_LOAD.md) đạt. Đã mở lại ứng dụng ở chế độ thường. Lượt đo 20 phút bên trên có trước các thay đổi cư dân và xe.
+- Chọn nhà để xem gợi ý đường, điện, nước ngay trên bản đồ. Đã thêm xe con, xe bán tải, xe buýt nhỏ và biến thể chạy bộ, dừng ngắm phố, trò chuyện. Giữ giới hạn số người và xe hiển thị.
+- Sau 12 nhiệm vụ có 3 huy chương theo thứ tự. Đạt 400 dân được cung cấp dịch vụ, có 20 căn nhà hưởng công viên, sau đó đạt 800 dân với dịch vụ đủ, hài lòng ít nhất 90% và thu đủ chi. Xét vào kỳ quyết toán, thưởng $500 mỗi huy chương một lần. Save cũ bắt đầu ở 0 huy chương.
+- [Mô phỏng hai giờ](LONG_ECONOMY.md) đạt 76 kiểm tra với 6 kịch bản. Chưa thay đổi giá hay thuế. Tuyến mở đất mất nước kéo dài cạn tiền ở phút 101.
+- 797 kiểm tra Godot và 32 kiểm tra Python đạt. Đã kiểm tra hình học giao diện ở các cửa sổ ngang 667×375, 896×414, 844×390, 956×440, 800×360 và 1280×720. Godot dùng vùng vẽ cao 720 với chiều rộng tương ứng 1280, 1558, 1558, 1564, 1600 và 1280. Chưa xác nhận vùng khuyết màn hình, chất lượng hiển thị và thao tác tay trên từng mẫu điện thoại.
 
 ## Luồng Simulator QA tách dữ liệu — 17/12/2026
 

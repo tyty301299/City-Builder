@@ -8,6 +8,8 @@ const MAX_MARKERS: int = 16
 const MAX_GATHERING: int = 4
 const DIRECTIONS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
 const SHIRTS: Array[Color] = [Color("347d78"), Color("c56848"), Color("d4b052"), Color("7184a5")]
+const KINDS: Array[String] = ["walker", "jogger", "stroller"]
+var _square_time := 0.0
 
 var active: bool = false:
 	set(value):
@@ -88,8 +90,19 @@ func update_population(population: int) -> void:
 func _process(delta: float) -> void:
 	if not active or reduced_motion:
 		return
+	if _gathering.get_child_count() > 0:
+		_square_time = fmod(_square_time + delta, TAU)
+		for i in range(_gathering.get_child_count()):
+			var visitor := _gathering.get_child(i) as Node3D
+			# Turn in pairs towards neighbours at the fountain.
+			var facing: float = visitor.get_meta("facing")
+			visitor.rotation.y = facing + cos(_square_time) * (0.62 if i % 2 == 0 else -0.62)
 	for walker: Dictionary in walkers:
 		var node: Node3D = walker.node
+		if walker.wait_seconds > 0.0:
+			walker.wait_seconds = maxf(0.0, walker.wait_seconds - delta)
+			node.rotation.y = float(walker.heading) + sin(PI * float(walker.wait_seconds) / 1.8) * 0.95
+			continue
 		var route: PackedVector3Array = walker.route
 		var remaining: float = minf(delta, 0.25) * float(walker.speed)
 		var hops: int = 0
@@ -103,12 +116,16 @@ func _process(delta: float) -> void:
 				node.position = target
 				remaining -= distance
 				walker.segment = (int(walker.segment) + 1) % route.size()
+				if walker.kind == "stroller" and walker.segment == 6:
+					walker.heading = node.rotation.y
+					walker.wait_seconds = 1.8
+					break
 				hops += 1
 			else:
 				node.position = node.position.move_toward(target, remaining)
 				remaining = 0.0
-		walker.phase = float(walker.phase) + minf(delta, 0.25) * 8.0
-		var stride: float = sin(float(walker.phase)) * 0.45
+		walker.phase = float(walker.phase) + minf(delta, 0.25) * float(walker.speed) * 16.0
+		var stride: float = sin(float(walker.phase)) * 0.45 if walker.wait_seconds == 0.0 else 0.0
 		(walker.left_leg as Node3D).rotation.x = stride
 		(walker.right_leg as Node3D).rotation.x = -stride
 
@@ -122,7 +139,18 @@ func _spawn(index: int) -> void:
 	var shirt := StandardMaterial3D.new()
 	shirt.albedo_color = SHIRTS[index % SHIRTS.size()]
 	(node.get_node("Body") as MeshInstance3D).material_override = shirt
-	walkers.append({"node": node, "route": route, "segment": initial, "phase": float(index), "speed": 0.48 + (index % 3) * 0.06, "left_leg": node.get_node("LegLeft"), "right_leg": node.get_node("LegRight")})
+	var kind := KINDS[index % KINDS.size()]
+	var speed := 0.48
+	if kind == "jogger":
+		speed = 0.74
+		node.scale = Vector3.ONE * 0.92
+		(node.get_node("Body") as Node3D).rotation.x = 0.18
+	elif kind == "stroller":
+		speed = 0.36
+		node.scale = Vector3.ONE * 1.06
+	walkers.append({"node": node, "route": route, "segment": initial, "phase": float(index),
+		"kind": kind, "speed": speed, "wait_seconds": 0.0, "heading": 0.0,
+		"left_leg": node.get_node("LegLeft"), "right_leg": node.get_node("LegRight")})
 
 
 func route_for(index: int) -> PackedVector3Array:
@@ -166,6 +194,7 @@ func _refresh_gathering(supported: int) -> void:
 		_gathering.add_child(node)
 		node.position = Vector3(point.x + offsets[i].x, 0.065, point.y + offsets[i].y)
 		node.rotation.y = atan2(-offsets[i].x, -offsets[i].y)
+		node.set_meta("facing", node.rotation.y)
 		var shirt := StandardMaterial3D.new()
 		shirt.albedo_color = SHIRTS[i % SHIRTS.size()]
 		(node.get_node("Body") as MeshInstance3D).material_override = shirt

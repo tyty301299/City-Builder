@@ -151,6 +151,24 @@ func _traffic(game: Node3D, runner: Node) -> void:
 	_check.call(SaveStore.encode(b.snapshot(), b.structures) == before, "traffic, pause and reduced motion never mutate economic or campaign state")
 	traffic.update_population(100000)
 	_check.call(traffic.cars.size() == CityTraffic.MAX_CARS, "traffic stays capped even with a very large supported population")
+	_check.call(traffic.cars[0].kind == "sedan" and traffic.cars[1].kind == "minibus" and traffic.cars[2].kind == "pickup", "traffic includes a sedan, minibus and pickup")
+	_check.call(b.life.walkers[1].kind == "jogger" and b.life.walkers[1].speed > b.life.walkers[0].speed, "joggers pass slower walkers")
+	var visitor: Node3D = b.life._gathering.get_child(0)
+	var facing := visitor.rotation.y
+	var bus_stopped := false
+	var walker_stopped := false
+	for tick in 180:
+		b.life._process(0.1)
+		traffic._process(0.1)
+		bus_stopped = bus_stopped or traffic.cars[1].wait_seconds > 0.0
+		walker_stopped = walker_stopped or b.life.walkers[2].wait_seconds > 0.0
+	_check.call(bus_stopped and walker_stopped, "minibuses and strolling residents pause at route turnarounds")
+	_check.call(not is_equal_approx(facing, visitor.rotation.y), "visitors turn to neighbours around the fountain")
+	facing = visitor.rotation.y
+	b.life.reduced_motion = true
+	b.life._process(0.2)
+	b.life.reduced_motion = false
+	_check.call(facing == visitor.rotation.y and SaveStore.encode(b.snapshot(), b.structures) == before, "reduced motion freezes the gathering and decorative routines preserve the city")
 	b.gridmap.set_cell_item(Vector3i(3, 0, 1), GridMap.INVALID_CELL_ITEM)
 	b._rebuild_economy()
 	b.changed.emit()
@@ -187,7 +205,7 @@ func _ui_and_audio(game: Node3D, runner: Node) -> void:
 	_check.call(not game.hud._project_panel.visible, "scenic view hides the project card")
 	game.hud.set_scenic(false)
 	game._action("neighborhood")
-	for size: Vector2i in [Vector2i(667, 375), Vector2i(844, 390), Vector2i(1280, 720)]:
+	for size: Vector2i in preload("res://tests/mobile_sizes.gd").MOBILE_SIZES:
 		runner.get_tree().root.size = size
 		await runner.get_tree().process_frame
 		await runner.get_tree().process_frame
@@ -198,7 +216,7 @@ func _ui_and_audio(game: Node3D, runner: Node) -> void:
 	_check.call(not game.hud._project_panel.visible and _ambience_quiet(game), "menu closes the project and pauses ambience")
 	game._action("neighborhood")
 	_check.call(not game.hud._project_panel.visible, "project action cannot open behind the menu")
-	for size: Vector2i in [Vector2i(667, 375), Vector2i(844, 390), Vector2i(1280, 720)]:
+	for size: Vector2i in preload("res://tests/mobile_sizes.gd").MOBILE_SIZES:
 		runner.get_tree().root.size = size
 		await runner.get_tree().process_frame
 		await runner.get_tree().process_frame
