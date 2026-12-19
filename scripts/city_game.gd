@@ -337,6 +337,10 @@ func _start() -> void:
 	_started = true
 	_menu_open = false
 	hud.hide_menu()
+	# The sky may have been created after our settings were first applied.
+	var daylight: Node = _daylight()
+	if daylight != null and "auto_cycle" in daylight and not hud.is_photo():
+		daylight.set("auto_cycle", bool(settings.auto_cycle))
 	_sync_activity()
 	_refresh()
 
