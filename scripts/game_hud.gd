@@ -24,7 +24,7 @@ const NAMES: Dictionary = {
 	"grass-trees": "Vườn cây", "grass-trees-tall": "Cây cao",
 	"service-power": "Trạm điện", "service-water": "Trạm nước",
 	# World landmarks (Kỳ quan tab).
-	"landmark-windmill": "Cối xay gió Hà Lan", "landmark-pagoda": "Chùa năm tầng Nhật Bản",
+	"landmark-windmill": "Cối xay gió Hà Lan", "landmark-pagoda": "Chùa năm tầng Nhật Bản",
 	"landmark-brandenburg": "Cổng Brandenburg", "landmark-pisa": "Tháp nghiêng Pisa",
 	"landmark-bigben": "Tháp Big Ben", "landmark-arc": "Khải Hoàn Môn",
 	"landmark-liberty": "Tượng Nữ thần Tự do", "landmark-pyramids": "Kim tự tháp Ai Cập",
@@ -337,13 +337,12 @@ func initialize(catalog: Array[Structure]) -> void:
 		content.add_child(preview)
 		var name_label: Label = HUDTheme.heading(structure_name(i), 21)
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		name_label.clip_text = true
-		if name_label.text.length() > 15:
-			# Long names (landmarks) wrap onto two smaller lines instead of clipping.
-			name_label.add_theme_font_size_override("font_size", 17)
-			name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			name_label.clip_text = false
-			name_label.custom_minimum_size = Vector2(160, 42)
+		# Every card keeps one name size and room for two lines, so long names (landmarks)
+		# wrap instead of clipping and the row stays even.
+		name_label.add_theme_font_size_override("font_size", HUDTheme.MIN_FONT)
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		name_label.custom_minimum_size = Vector2(160, 60)
 		content.add_child(name_label)
 		var chip := PanelContainer.new()
 		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE

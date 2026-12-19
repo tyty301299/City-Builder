@@ -87,6 +87,12 @@ func _ready() -> void:
 ## Review-only night: the shared global at 1, the sun and sky turned down by hand
 ## (the daylight system owns this in the game).
 func _night(on: bool) -> void:
+	# With the game's own sky, ask it for night; it owns the sun, sky and city_night.
+	var daylight: Node = _game.get_node_or_null("Daylight")
+	if daylight != null:
+		daylight.set("auto_cycle", false)
+		daylight.call("set_hour", 22.5 if on else 15.5)
+		return
 	RenderingServer.global_shader_parameter_set("city_night", 1.0 if on else 0.0)
 	for light: Node in _game.find_children("*", "DirectionalLight3D", true, false):
 		var sun := light as DirectionalLight3D
