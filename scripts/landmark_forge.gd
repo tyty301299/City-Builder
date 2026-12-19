@@ -1178,8 +1178,8 @@ func _opera() -> Variant:
 
 
 ## One shell: ribs fan from the ground behind and beside `foot` up to a tip that leans
-## out over the mouth (towards `dir` on x). Two whites alternate like the tiles; the
-## mouth is bronze glass that glows at night.
+## out over the mouth (towards `dir` on x). Two whites alternate rib by rib; the
+## mouth is bronze glass that glows amber at night.
 static func _shell(k: Variant, foot: Vector3, dir: float, w: float, l: float, h: float, o: float) -> void:
 	var ribs: int = 8
 	var steps: int = 6
@@ -1208,7 +1208,8 @@ static func _shell(k: Variant, foot: Vector3, dir: float, w: float, l: float, h:
 			k.poly(points, SHELL_IN, centroid + (centroid - inside).normalized() * 0.2)
 	var saved_kind: float = k.kind
 	var saved_seed: float = k.seed
-	k.kind = WINDOW
+	# Always lit (a lamp glow), so no pane of the mouth ever stays dark.
+	k.kind = LAMP
 	for j: int in range(steps):
 		k.seed = k.rng.randf()
 		var points: Array = [grid[0][j], grid[ribs][j], grid[ribs][j + 1], grid[0][j + 1]]
