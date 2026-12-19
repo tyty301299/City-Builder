@@ -42,15 +42,15 @@ func run(runner: Node) -> void:
 	var cells_before: int = b.map.structures.size()
 	_check.call(banyan.visible and b.gridmap.get_used_cells().size() == 3, "a fresh campaign shows the starter banyan beside the three entrance roads")
 	b.select_structure(7)
-	b.selected_cell = Vector3i(-4, 0, -2)
+	b.selected_cell = Vector3i(2, 0, -2)
 	b.has_selection = true
 	b.selection_changed.emit()
 	_check.call(b.selection_error().is_empty() and not banyan.visible, "a starter prop never blocks placement and steps aside for the preview")
 	b.confirm_selection()
-	_check.call(b.gridmap.get_cell_item(Vector3i(-4, 0, -2)) == 7 and not banyan.visible, "building on a starter cell hides the prop")
+	_check.call(b.gridmap.get_cell_item(Vector3i(2, 0, -2)) == 7 and not banyan.visible, "building on a starter cell hides the prop")
 	_check.call(b.snapshot().structures.size() == cells_before + 1, "starter props are not part of the saved map")
 	b.set_mode(b.Mode.DEMOLISH)
-	b.selected_cell = Vector3i(-4, 0, -2)
+	b.selected_cell = Vector3i(2, 0, -2)
 	b.has_selection = true
 	b.confirm_selection()
 	b.cancel_selection()

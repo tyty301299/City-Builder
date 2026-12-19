@@ -50,19 +50,20 @@ vec3 paddy(vec2 p, float broad, float turned) {
 	float column = floor(shifted / row_width);
 	vec2 local = vec2(fract(shifted / row_width) * row_width, fract(p.y / row_height) * row_height);
 	float state = hash(vec2(column, row));
-	vec3 young = lin(vec3(0.58, 0.76, 0.33));
-	vec3 lush = lin(vec3(0.47, 0.68, 0.29));
-	vec3 ripe = lin(vec3(0.80, 0.75, 0.42));
-	vec3 flooded = lin(vec3(0.55, 0.74, 0.68));
-	vec3 color = state < 0.42 ? young : (state < 0.8 ? lush : (state < 0.93 ? ripe : flooded));
-	color = mix(color, young, 0.2 * hash(vec2(row, column) + 2.0));
+	vec3 young = lin(vec3(0.60, 0.77, 0.30));
+	vec3 lush = lin(vec3(0.33, 0.55, 0.25));
+	vec3 jade = lin(vec3(0.40, 0.63, 0.43));
+	vec3 ripe = lin(vec3(0.85, 0.71, 0.33));
+	vec3 flooded = lin(vec3(0.50, 0.70, 0.70));
+	vec3 color = state < 0.3 ? young : (state < 0.6 ? lush : (state < 0.75 ? jade : (state < 0.92 ? ripe : flooded)));
+	color *= 0.92 + 0.12 * hash(vec2(row, column) + 2.0);
 	// Planted rows along each field and a soft gradient across it.
 	float rows = sin(local.y * 14.0) * 0.5 + 0.5;
 	color *= 0.93 + 0.1 * rows * step(state, 0.92);
 	color *= 0.9 + 0.14 * broad + 0.06 * (local.x / row_width);
 	float edge = min(min(local.x, row_width - local.x), min(local.y, row_height - local.y));
 	float bund = 1.0 - smoothstep(0.08, 0.17, edge);
-	return mix(color, lin(vec3(0.63, 0.67, 0.38)), bund);
+	return mix(color, lin(vec3(0.66, 0.62, 0.42)), bund);
 }
 
 void fragment() {
@@ -82,7 +83,7 @@ void fragment() {
 	// Countryside beyond the land. Branches are spatially coherent, so mobile GPUs
 	// only pay for the features on screen.
 	if (ring > 15.5) {
-		color = mix(lin(vec3(0.55, 0.71, 0.34)), lin(vec3(0.47, 0.65, 0.30)), broad);
+		color = mix(lin(vec3(0.49, 0.65, 0.33)), lin(vec3(0.40, 0.57, 0.29)), broad);
 		color *= 0.95 + 0.1 * fine;
 		if (mask.b > 0.01) {
 			color = mix(color, paddy(p, broad, step(0.5, mask.g)), smoothstep(0.35, 0.65, mask.b));
@@ -94,7 +95,7 @@ void fragment() {
 		// Hills: darker greens and contour rows of tea on some slopes.
 		float height = world_pos.y;
 		if (height > 0.4) {
-			vec3 slope = mix(lin(vec3(0.42, 0.60, 0.29)), lin(vec3(0.37, 0.55, 0.36)), smoothstep(4.0, 14.0, height));
+			vec3 slope = mix(lin(vec3(0.33, 0.51, 0.26)), lin(vec3(0.30, 0.47, 0.34)), smoothstep(4.0, 14.0, height));
 			float tea = step(0.55, noise(p * 0.03 + 4.0)) * (sin(height * 5.5 + broad * 4.0) * 0.5 + 0.5);
 			slope = mix(slope, lin(vec3(0.53, 0.70, 0.30)), tea * 0.55);
 			color = mix(color, slope * (0.94 + 0.1 * fine), smoothstep(0.4, 4.0, height));
@@ -109,13 +110,13 @@ void fragment() {
 	if (ring < 16.5) {
 		vec3 inside = vec3(0.0);
 		if (ring < owned_half + 0.5) {
-			inside = mix(lin(vec3(0.54, 0.74, 0.36)), lin(vec3(0.45, 0.66, 0.30)), broad);
+			inside = mix(lin(vec3(0.40, 0.61, 0.31)), lin(vec3(0.34, 0.54, 0.27)), broad);
 			float clover = smoothstep(0.45, 0.8, noise(p * 0.45 + 11.0));
-			inside = mix(inside, lin(vec3(0.43, 0.63, 0.29)), clover * 0.45);
+			inside = mix(inside, lin(vec3(0.31, 0.50, 0.25)), clover * 0.4);
 			inside *= 0.96 + 0.07 * fine;
 		}
 		if (ring > owned_half - 0.5) {
-			vec3 wild = mix(lin(vec3(0.64, 0.74, 0.40)), lin(vec3(0.57, 0.69, 0.36)), broad);
+			vec3 wild = mix(lin(vec3(0.68, 0.73, 0.45)), lin(vec3(0.60, 0.67, 0.40)), broad);
 			wild *= 0.9 + 0.16 * noise(p * 0.9 + 7.0);
 			vec2 speck_cell = floor(p * 2.5);
 			float speck = step(0.93, hash(speck_cell)) * (1.0 - smoothstep(0.08, 0.16, length(fract(p * 2.5) - 0.5)));
@@ -124,7 +125,7 @@ void fragment() {
 			inside = ring < owned_half - 0.5 ? inside : (ring > owned_half + 0.5 ? wild : mix(wild, inside, owned));
 		}
 		// Soft mown edge between owned lawn and meadow.
-		inside = mix(inside, lin(vec3(0.72, 0.80, 0.50)), owned_edge * 0.45 * step(owned_half, 15.9));
+		inside = mix(inside, lin(vec3(0.82, 0.80, 0.58)), owned_edge * 0.5 * step(owned_half, 15.9));
 		float land = 1.0 - smoothstep(16.0 - pixel, 16.0 + pixel, ring);
 		color = mix(color, inside, land);
 	}

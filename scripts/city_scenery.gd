@@ -27,14 +27,14 @@ const BRIDGE_Z: float = -1.6
 const GATE_X: float = -19.4
 ## Starter props live on cells near the entrance and hide when a cell is used.
 const STARTERS: Array = [
-	{"kind": "banyan", "at": Vector2(-3.5, -1.5), "cells": [Vector2i(-4, -2), Vector2i(-3, -2), Vector2i(-4, -1), Vector2i(-3, -1)]},
-	{"kind": "tea_stall", "at": Vector2(-2.0, -1.0), "cells": [Vector2i(-2, -1)]},
+	{"kind": "banyan", "at": Vector2(2.5, -2.5), "cells": [Vector2i(2, -3), Vector2i(3, -3), Vector2i(2, -2), Vector2i(3, -2)]},
+	{"kind": "tea_stall", "at": Vector2(2.0, -1.0), "cells": [Vector2i(2, -1)]},
 	{"kind": "milestone", "at": Vector2(-2.0, 0.8), "cells": [Vector2i(-2, 1)]},
-	{"kind": "bamboo", "at": Vector2(2.0, -3.0), "cells": [Vector2i(2, -3)]},
-	{"kind": "bang", "at": Vector2(4.0, -1.0), "cells": [Vector2i(4, -1)]},
-	{"kind": "flowers", "at": Vector2(1.0, -2.0), "cells": [Vector2i(1, -2)]},
+	{"kind": "bamboo", "at": Vector2(-3.0, 2.0), "cells": [Vector2i(-3, 2)]},
+	{"kind": "bang", "at": Vector2(-3.0, -3.0), "cells": [Vector2i(-3, -3)]},
+	{"kind": "flowers", "at": Vector2(-1.0, -2.0), "cells": [Vector2i(-1, -2)]},
 	{"kind": "flowers", "at": Vector2(-1.0, 2.0), "cells": [Vector2i(-1, 2)]},
-	{"kind": "haystack", "at": Vector2(3.0, 2.0), "cells": [Vector2i(3, 2)]},
+	{"kind": "haystack", "at": Vector2(2.0, 2.0), "cells": [Vector2i(2, 2)]},
 ]
 const WALLS: Array[String] = ["edc76a", "8fd3c1", "f0a8a0", "f3e6c8", "a9cfe6", "f2b880", "c9b6e4", "f4f1ea", "c8da8a", "e9a37a"]
 
@@ -123,7 +123,25 @@ func _attach_ground() -> void:
 			(material as ShaderMaterial).set_shader_parameter("world_mask", _world().mask)
 			(material as ShaderMaterial).set_shader_parameter("mask_extent", MASK_EXTENT)
 			(material as ShaderMaterial).set_shader_parameter("river_center", RIVER_CENTER)
+	_recolor_kit_greens()
 	refresh_starters()
+
+
+## The kit's grass and park tiles are mint; tint their greens to the lawn palette.
+## Only this game's baked library meshes change, never the shared imported models.
+func _recolor_kit_greens() -> void:
+	if _builder == null or _builder.gridmap.mesh_library == null:
+		return
+	var material: ShaderMaterial = _world().kit_grass
+	for item: int in range(_builder.structures.size()):
+		var structure: Structure = _builder.structures[item]
+		if structure.model == null or not structure.model.resource_path.get_file().begins_with("grass"):
+			continue
+		var mesh := _builder.gridmap.mesh_library.get_item_mesh(item) as ArrayMesh
+		if mesh == null:
+			continue
+		for surface: int in range(mesh.get_surface_count()):
+			mesh.surface_set_material(surface, material)
 
 
 func _on_sibling_changed(node: Node, leaving: bool = false) -> void:
@@ -198,6 +216,9 @@ static func _world() -> Dictionary:
 	var sway_material := material.duplicate() as ShaderMaterial
 	sway_material.set_shader_parameter("sway", 1.0)
 	var single_material := material.duplicate() as ShaderMaterial
+	var kit_grass := ShaderMaterial.new()
+	kit_grass.shader = preload("res://sprites/kit_grass.gdshader")
+	kit_grass.set_shader_parameter("colormap", preload("res://models/Textures/colormap.png"))
 	var water_material := ShaderMaterial.new()
 	water_material.shader = preload("res://sprites/water.gdshader")
 	_cache = {
@@ -205,7 +226,7 @@ static func _world() -> Dictionary:
 		"terrain": _terrain(noise, detail),
 		"water": _river_mesh(),
 		"material": material, "sway_material": sway_material,
-		"single_material": single_material, "water_material": water_material,
+		"single_material": single_material, "water_material": water_material, "kit_grass": kit_grass,
 		"batches": [], "singles": [],
 		"starter_meshes": {
 			"banyan": _banyan(), "tea_stall": _tea_stall(true), "milestone": _milestone(),
@@ -559,7 +580,7 @@ static func _populate(noise: FastNoiseLite, detail: FastNoiseLite) -> void:
 				var radius: float = point.length()
 				var kind: String = "round" if radius < 72.0 else "far"
 				var scale: float = rng.randf_range(1.1, 1.6) * (1.0 + clampf((radius - 60.0) / 50.0, 0.0, 1.4))
-				add.call(kind, Vector3(point.x, height - 0.1, point.y), rng.randf() * TAU, Vector3.ONE * scale, Color(0.82, 0.9, 0.85) * rng.randf_range(0.85, 1.05))
+				add.call(kind, Vector3(point.x, height - 0.1, point.y), rng.randf() * TAU, Vector3.ONE * scale, Color(0.72, 0.8, 0.76) * rng.randf_range(0.82, 1.0))
 			gz += 2.8 if point.length() < 80.0 else 6.0
 		gx += 2.8 if absf(gx) < 80.0 else 6.0
 
@@ -623,10 +644,10 @@ static func _round_tree(far: bool) -> ArrayMesh:
 	var t := Transform3D.IDENTITY
 	if not far:
 		m.cylinder(t, Vector3.ZERO, 0.07, 0.05, 0.5, 5, Color("7a5536"))
-		m.blob(t, Vector3(0, 0.82, 0), Vector3(0.46, 0.44, 0.46), Color("6aa542"), 1.0, false, 3)
-		m.blob(t, Vector3(0.16, 1.08, -0.08), Vector3(0.3, 0.3, 0.3), Color("78b24a"), 1.0, false, 5)
+		m.blob(t, Vector3(0, 0.82, 0), Vector3(0.46, 0.44, 0.46), Color("4b8a36"), 1.0, false, 3)
+		m.blob(t, Vector3(0.16, 1.08, -0.08), Vector3(0.3, 0.3, 0.3), Color("5a9a3e"), 1.0, false, 5)
 	else:
-		m.blob(t, Vector3(0, 0.7, 0), Vector3(0.55, 0.7, 0.55), Color("5f9a40"), 1.0, false, 9)
+		m.blob(t, Vector3(0, 0.7, 0), Vector3(0.55, 0.7, 0.55), Color("3f7a34"), 1.0, false, 9)
 	return m.commit()
 
 
@@ -634,9 +655,9 @@ static func _bang_tree() -> ArrayMesh:
 	var m := SceneryMesh.new()
 	var t := Transform3D.IDENTITY
 	m.cylinder(t, Vector3.ZERO, 0.07, 0.045, 1.45, 5, Color("6e4b30"))
-	m.blob(t, Vector3(0.05, 0.78, 0), Vector3(0.72, 0.13, 0.7), Color("5c9b3a"), 1.0, false, 11, -0.4)
-	m.blob(t, Vector3(-0.04, 1.08, 0.03), Vector3(0.56, 0.12, 0.55), Color("67a842"), 1.0, false, 12, -0.4)
-	m.blob(t, Vector3(0.02, 1.36, -0.02), Vector3(0.36, 0.11, 0.36), Color("74b24a"), 1.0, false, 13, -0.4)
+	m.blob(t, Vector3(0.05, 0.78, 0), Vector3(0.72, 0.13, 0.7), Color("478632"), 1.0, false, 11, -0.4)
+	m.blob(t, Vector3(-0.04, 1.08, 0.03), Vector3(0.56, 0.12, 0.55), Color("52933a"), 1.0, false, 12, -0.4)
+	m.blob(t, Vector3(0.02, 1.36, -0.02), Vector3(0.36, 0.11, 0.36), Color("5f9f42"), 1.0, false, 13, -0.4)
 	return m.commit()
 
 
@@ -654,9 +675,9 @@ static func _palm() -> ArrayMesh:
 	for i: int in range(6):
 		var yaw: float = TAU * float(i) / 6.0 + 0.3
 		var frond := Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -0.35), top)
-		m.box(frond, Vector3(0, 0.02, -0.28), Vector3(0.16, 0.025, 0.56), Color("5e9e3e"), 1.0)
+		m.box(frond, Vector3(0, 0.02, -0.28), Vector3(0.16, 0.025, 0.56), Color("4d8c36"), 1.0)
 		var tip := Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, 0.55), top + Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -0.35) * Vector3(0, 0, -0.54))
-		m.box(tip, Vector3(0, 0.0, -0.2), Vector3(0.12, 0.02, 0.42), Color("6cab47"), 1.0)
+		m.box(tip, Vector3(0, 0.0, -0.2), Vector3(0.12, 0.02, 0.42), Color("5c9c40"), 1.0)
 	m.blob(t, top + Vector3(0.0, -0.07, 0.0), Vector3(0.08, 0.06, 0.08), Color("8a6232"), 0.0, false, 1)
 	return m.commit()
 
