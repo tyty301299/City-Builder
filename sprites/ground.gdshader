@@ -104,6 +104,8 @@ void fragment() {
 	// Derivatives and the mask sample stay outside the branches below.
 	float pixel = max(fwidth(ring), 0.002);
 	vec2 width = max(fwidth(cell), vec2(0.001));
+	// Height change per pixel, for the contour patterns on sculpted land.
+	float height_px = fwidth(land_height);
 	vec4 mask = texture(world_mask, p / (mask_extent * 2.0) + 0.5);
 	float broad = noise(p * 0.09);
 	float fine = noise(p * 1.7);
@@ -156,21 +158,63 @@ void fragment() {
 			inside = ring < owned_half - 0.5 ? inside : (ring > owned_half + 0.5 ? wild : mix(wild, inside, owned));
 		}
 		if (displaced) {
-			// Sculpted land: hills darken, steep banks show earth, lake beds turn to sand.
-			float slope = 1.0 - clamp(land_normal.y, 0.0, 1.0);
-			float hill = smoothstep(0.6, 4.5, land_height);
-			inside = mix(inside, inside * vec3(0.82, 0.92, 0.86), hill * 0.6);
-			float strata = sin(land_height * 7.0 + broad * 6.0 + fine * 1.5) * 0.5 + 0.5;
-			vec3 earth = mix(lin(vec3(0.67, 0.52, 0.36)), lin(vec3(0.61, 0.47, 0.32)), strata) * (0.93 + 0.1 * fine);
-			// Grass holds on gentle slopes; only real banks show earth, ragged at the edge.
-			float cliff = smoothstep(0.5, 0.68, slope + (fine - 0.5) * 0.12);
-			vec3 rock = mix(earth, lin(vec3(0.60, 0.58, 0.52)) * (0.9 + 0.15 * fine), smoothstep(0.62, 0.8, slope) * hill);
-			inside = mix(inside, rock, cliff);
-			float wet = 1.0 - smoothstep(water_level + 0.02, water_level + 0.16, land_height);
-			vec3 sand = mix(lin(vec3(0.83, 0.74, 0.55)), lin(vec3(0.72, 0.63, 0.45)), fine);
-			inside = mix(inside, sand, wet);
-			float bed = smoothstep(water_level, water_level - 0.6, land_height);
-			inside = mix(inside, lin(vec3(0.42, 0.44, 0.33)), bed * 0.7);
+			// Sculpted land, read from the default camera: hills stay grassy (a touch
+			// deeper green up high, slopes faintly shaded), tea grows in contour rows on
+			// high gentle hills, only real banks show earth or rock, and sand rings the
+			// water - wet and dark at the waterline, pale just above.
+			vec3 n = normalize(land_normal);
+			float slope = 1.0 - clamp(n.y, 0.0, 1.0);
+			float hill = smoothstep(0.5, 4.5, land_height);
+			vec3 hill_grass = mix(lin(vec3(0.38, 0.59, 0.29)), lin(vec3(0.32, 0.52, 0.30)), smoothstep(2.0, 6.5, land_height));
+			inside = mix(inside, hill_grass * (0.95 + 0.08 * fine), hill * 0.55);
+			inside *= 1.0 - smoothstep(0.06, 0.34, slope) * 0.07;
+			if (land_height > 1.0) {
+				// Contour rows: about four per metre of height, so they sit 0.5-1 m apart on
+				// a hillside. They fade out where they would get finer than a few pixels
+				// (no shimmer) and on flat tops or steep sides (no wide bands).
+				float u = land_height * 4.0 + broad * 1.5;
+				float fw = height_px * 4.0;
+				float gentle = smoothstep(0.02, 0.06, slope) * (1.0 - smoothstep(0.2, 0.3, slope));
+				float tea_patch = smoothstep(0.42, 0.58, noise(p * 0.16 + 21.0)) * smoothstep(1.0, 2.0, land_height);
+				float amount = gentle * tea_patch * (1.0 - smoothstep(0.22, 0.5, fw));
+				if (amount > 0.001) {
+					float s = fract(u);
+					float soft = fw + 0.06;
+					float bush = smoothstep(0.08, 0.08 + soft, s) * (1.0 - smoothstep(0.7 - soft, 0.7, s));
+					vec3 tea = mix(lin(vec3(0.56, 0.62, 0.36)), lin(vec3(0.27, 0.50, 0.22)) * (0.88 + 0.22 * noise(p * 6.0)), bush);
+					inside = mix(inside, tea, amount * 0.85);
+				}
+			}
+			// Earth only on real banks (steeper than about 50 degrees), ragged at the edge.
+			float cliff = smoothstep(0.36, 0.5, slope + (fine - 0.5) * 0.12);
+			if (cliff > 0.001) {
+				float strata_u = land_height * 7.0 + broad * 6.0 + fine * 1.5;
+				float strata = mix(0.5, sin(strata_u) * 0.5 + 0.5, 1.0 - smoothstep(0.6, 1.6, height_px * 7.0));
+				vec3 earth = mix(lin(vec3(0.67, 0.52, 0.36)), lin(vec3(0.60, 0.46, 0.32)), strata) * (0.93 + 0.1 * fine);
+				vec3 rock = mix(earth, lin(vec3(0.60, 0.58, 0.52)) * (0.9 + 0.15 * fine), smoothstep(0.55, 0.75, slope) * hill);
+				inside = mix(inside, rock, cliff);
+			}
+			// Shore: only where water is really near (a ring of height probes), so a
+			// raised water level never turns a dry plain into beach.
+			float above = land_height - water_level;
+			if (above < 0.32) {
+				float r = 0.45;
+				vec2 at = (p - terrain_origin) * terrain_res + 0.5;
+				float side = float(terrain_side);
+				float lowest = min(min(textureLod(height_map, (at + vec2(r, 0.0) * terrain_res) / side, 0.0).r, textureLod(height_map, (at - vec2(r, 0.0) * terrain_res) / side, 0.0).r),
+					min(textureLod(height_map, (at + vec2(0.0, r) * terrain_res) / side, 0.0).r, textureLod(height_map, (at - vec2(0.0, r) * terrain_res) / side, 0.0).r));
+				float near = 1.0 - smoothstep(water_level - 0.02, water_level + 0.04, min(lowest, land_height));
+				float ragged = (fine - 0.5) * 0.05;
+				vec3 dry = mix(lin(vec3(0.87, 0.79, 0.61)), lin(vec3(0.80, 0.72, 0.54)), fine);
+				vec3 damp = mix(lin(vec3(0.70, 0.60, 0.43)), lin(vec3(0.64, 0.55, 0.40)), fine);
+				vec3 sand = mix(damp, dry, smoothstep(0.02, 0.12, above + ragged));
+				float beach = (1.0 - smoothstep(0.14, 0.28, above + ragged)) * near;
+				inside = mix(inside, sand, beach);
+				// The bed under the water: sandy in the clear shallows, olive and dark deeper.
+				float under = smoothstep(0.0, -0.04, above);
+				vec3 bed = mix(damp * 0.92, lin(vec3(0.36, 0.42, 0.33)), smoothstep(-0.08, -0.6, above));
+				inside = mix(inside, bed, under);
+			}
 		}
 		// Soft mown edge between owned lawn and meadow.
 		inside = mix(inside, lin(vec3(0.82, 0.80, 0.58)), owned_edge * 0.5 * step(owned_half, 15.9));

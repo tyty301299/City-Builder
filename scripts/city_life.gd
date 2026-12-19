@@ -3,6 +3,8 @@ extends Node3D
 ## Bounded visual residents and service markers. Never changes simulation state.
 ## Walkers keep to the sidewalks, a few people idle by shops, earning buildings
 ## send up small "+$" coins and ambient birds/cloud shadows drift overhead.
+## Everything stands on the sculpted land: walkers, shoppers and coins use the
+## terrain surface (bridge decks included) and warning bubbles sit above the pad.
 
 const RESIDENT: PackedScene = preload("res://models/resident.tscn")
 const COIN_FONT: Font = preload("res://fonts/lilita_one_regular.ttf")
@@ -23,20 +25,39 @@ const TROUSERS: Array[Color] = [Color("27384a"), Color("1e2b24"), Color("8b6f4e"
 const HAIR: Array[Color] = [Color("1d1714"), Color("3b2a20"), Color("2a211c")]
 const SKIN: Array[Color] = [Color("dba37a"), Color("c98f63"), Color("e8b994")]
 const CAPS: Array[Color] = [Color("d64933"), Color("2f8a57"), Color("4fa6a8")]
+## Seconds of quiet after a terrain edit before parked people, bubbles and coins re-seat.
+const REGROUND_DELAY: float = 0.2
 
 var active: bool = false:
 	set(value):
 		active = value
 		traffic.active = value
+		lake_life.active = value
 var reduced_motion: bool = false:
 	set(value):
 		reduced_motion = value
 		traffic.reduced_motion = value
 		ambient.reduced_motion = value
+		lake_life.reduced_motion = value
 		if value:
 			_hide_coins()
 var traffic := CityTraffic.new()
 var ambient := CityAmbient.new()
+var lake_life := CityLakeLife.new()
+## Sculpted land (the Builder's); null keeps the old flat ground (menu backdrop, tests).
+var terrain: CityTerrain:
+	set(value):
+		if terrain == value:
+			return
+		if terrain != null and terrain.changed.is_connected(_on_terrain_changed):
+			terrain.changed.disconnect(_on_terrain_changed)
+		terrain = value
+		traffic.terrain = value
+		ambient.terrain = value
+		lake_life.terrain = value
+		if terrain != null:
+			terrain.changed.connect(_on_terrain_changed)
+		reground()
 var walkers: Array[Dictionary] = []
 var warning_cells: Dictionary = {}
 var _people := Node3D.new()
@@ -57,6 +78,11 @@ var _coin_clock: float = 0.0
 var _coin_cursor: int = 0
 var _coin_age: PackedFloat32Array = PackedFloat32Array()
 var _coin_origin: PackedVector3Array = PackedVector3Array()
+## Earner cells with their roof heights, so coin anchors can re-seat on the pads.
+var _earner_cells: Array[Vector2i] = []
+var _earner_roofs: PackedFloat32Array = PackedFloat32Array()
+var _reground_in: float = -1.0
+var reground_count: int = 0
 
 
 func _ready() -> void:
@@ -67,7 +93,12 @@ func _ready() -> void:
 	add_child(_idle)
 	add_child(_coins)
 	add_child(ambient)
+	add_child(lake_life)
 	ambient.reduced_motion = reduced_motion
+	lake_life.reduced_motion = reduced_motion
+	lake_life.active = active
+	if terrain == null and get_parent() != null and get_parent().get("terrain") is CityTerrain:
+		terrain = get_parent().get("terrain")
 	for i: int in range(MAX_COINS):
 		var coin := Label3D.new()
 		coin.text = "+$"
@@ -154,6 +185,10 @@ func update_population(population: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if _reground_in >= 0.0:
+		_reground_in -= delta
+		if _reground_in < 0.0:
+			reground()
 	if not active or reduced_motion:
 		return
 	var step: float = minf(delta, 0.25)
@@ -192,9 +227,45 @@ func _process(delta: float) -> void:
 
 func _place_walker(walker: Dictionary) -> void:
 	var node: Node3D = walker.node
-	# A small bounce sells the step.
-	node.position = walker.position + Vector3(0.0, absf(sin(float(walker.phase))) * 0.012, 0.0)
+	var at: Vector3 = walker.position
+	# The kerb is GROUND above the road surface; a small bounce sells the step.
+	at.y = ground_y(at.x, at.z) + GROUND + absf(sin(float(walker.phase))) * 0.012
+	node.position = at
 	node.rotation.y = float(walker.heading)
+
+
+## Height of the surface people and vehicles use (0 on flat ground, deck on bridges).
+func ground_y(x: float, z: float) -> float:
+	return terrain.surface_y(x, z) if terrain != null else 0.0
+
+
+## Height of a built cell's pad (where its structure stands).
+func pad_y(cell: Vector2i) -> float:
+	return terrain.cell_height(cell) if terrain != null else 0.0
+
+
+func _on_terrain_changed(_rect: Rect2i) -> void:
+	_reground_in = REGROUND_DELAY
+
+
+## Re-seat everything that stands still on the land after it changed under it:
+## walkers and vehicles (they also follow it every frame while moving), shoppers,
+## the fountain crowd, warning bubbles and coin anchors.
+func reground() -> void:
+	_reground_in = -1.0
+	reground_count += 1
+	for walker: Dictionary in walkers:
+		_place_walker(walker)
+	traffic.reground()
+	for parent: Node3D in [_gathering, _idle]:
+		for child: Node in parent.get_children():
+			var node := child as Node3D
+			node.position.y = ground_y(node.position.x, node.position.z) + GROUND
+	for child: Node in _markers.get_children():
+		var bubble := child as Node3D
+		if bubble.has_meta("lift"):
+			bubble.position.y = _bubble_height(bubble.get_meta("lift"))
+	_place_earners()
 
 
 ## The kerb line a walker follows: offset from the road centre on one side, around
@@ -319,7 +390,8 @@ func _refresh_gathering(supported: int) -> void:
 		node.mesh = _person_mesh(i + 5, [])
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_gathering.add_child(node)
-		node.position = Vector3(point.x + offsets[i].x, GROUND, point.y + offsets[i].y)
+		var spot := Vector2(point.x + offsets[i].x, point.y + offsets[i].y)
+		node.position = Vector3(spot.x, ground_y(spot.x, spot.y) + GROUND, spot.y)
 		node.rotation.y = atan2(-offsets[i].x, -offsets[i].y)
 
 
@@ -344,7 +416,8 @@ func _refresh_idle(supported: int) -> void:
 				var node := MeshInstance3D.new()
 				node.mesh = _person_mesh(_idle.get_child_count() * 3 + 2, [])
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				node.position = Vector3(cell.position.x, GROUND, cell.position.y) + front * 0.62 + across * (0.16 if j == 0 else -0.06)
+				node.position = Vector3(cell.position.x, 0.0, cell.position.y) + front * 0.62 + across * (0.16 if j == 0 else -0.06)
+				node.position.y = ground_y(node.position.x, node.position.z) + GROUND
 				# Window-shopping: face the shop, the second one half turned to chat.
 				node.rotation.y = atan2(-front.x, -front.z) + (0.0 if j == 0 else 1.2)
 				_idle.add_child(node)
@@ -352,14 +425,24 @@ func _refresh_idle(supported: int) -> void:
 
 
 func _refresh_earners(supported: int) -> void:
-	_earners.clear()
-	if supported <= 0 or _state.is_creative():
-		return
-	for cell: DataStructure in _state.structures:
-		var kind: int = _catalog[cell.structure].kind
-		if kind not in [CityEconomy.HOUSING, CityEconomy.COMMERCE] or not _economy._next_to_road(cell.position):
-			continue
-		_earners.append(Vector3(cell.position.x, _heights[cell.structure] + 0.12, cell.position.y))
+	_earner_cells.clear()
+	_earner_roofs.clear()
+	if supported > 0 and not _state.is_creative():
+		for cell: DataStructure in _state.structures:
+			var kind: int = _catalog[cell.structure].kind
+			if kind not in [CityEconomy.HOUSING, CityEconomy.COMMERCE] or not _economy._next_to_road(cell.position):
+				continue
+			_earner_cells.append(cell.position)
+			_earner_roofs.append(_heights[cell.structure])
+	_place_earners()
+
+
+## Coins rise from the roof: the pad height plus the building's own height.
+func _place_earners() -> void:
+	_earners.resize(_earner_cells.size())
+	for i: int in range(_earner_cells.size()):
+		var cell: Vector2i = _earner_cells[i]
+		_earners[i] = Vector3(cell.x, pad_y(cell) + _earner_roofs[i] + 0.12, cell.y)
 
 
 func _advance_coins(step: float) -> void:
@@ -452,10 +535,11 @@ func _refresh_markers() -> void:
 				break
 		if key.is_empty():
 			key = str(order.size())
-			groups[key] = {"message": message, "cells": [], "height": 0.0, "origin": cell.position}
+			groups[key] = {"message": message, "cells": [], "height": 0.0, "origin": cell.position, "lift": []}
 			order.append(key)
 		(groups[key].cells as Array).append(cell.position)
 		groups[key].height = maxf(float(groups[key].height), _heights[cell.structure])
+		(groups[key].lift as Array).append([cell.position, _heights[cell.structure]])
 	for key: String in order:
 		if _markers.get_child_count() >= MAX_MARKERS:
 			break
@@ -469,7 +553,17 @@ func _refresh_markers() -> void:
 		for point: Vector2i in cells:
 			if Vector2(point).distance_squared_to(center) < Vector2(anchor).distance_squared_to(center):
 				anchor = point
-		_markers.add_child(_marker_bubble(str(group.message), Vector3(anchor.x, float(group.height) + 0.12, anchor.y), _markers.get_child_count(), cells.size()))
+		var bubble: Sprite3D = _marker_bubble(str(group.message), Vector3(anchor.x, _bubble_height(group.lift), anchor.y), _markers.get_child_count(), cells.size())
+		bubble.set_meta("lift", group.lift)
+		_markers.add_child(bubble)
+
+
+## A group's bubble floats just above its tallest roof, counting each cell's pad.
+func _bubble_height(lift: Array) -> float:
+	var top: float = -INF
+	for entry: Array in lift:
+		top = maxf(top, pad_y(entry[0]) + float(entry[1]))
+	return top + 0.12
 
 
 ## Round, colour-coded problem bubble that keeps a readable on-screen size and shrinks when zoomed out.
