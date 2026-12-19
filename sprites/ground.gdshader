@@ -220,8 +220,8 @@ void fragment() {
 	float land_edge = 1.0 - smoothstep(pixel, pixel * 2.0 + 0.1, abs(ring - 16.0));
 	color = mix(color, lin(vec3(0.50, 0.60, 0.32)), land_edge * 0.5);
 
-	// Roads and lanes from the countryside. On the land they show only on meadow that
-	// is not yet owned: there the player builds the city's own roads.
+	// Roads and lanes from the countryside. Farm lanes show on the land only on meadow
+	// that is not yet owned; the highway runs on to the entrance road.
 	float unowned = 1.0 - owned * (1.0 - step(16.0, ring));
 	if (mask.a > 0.01) {
 		vec3 gravel = mix(lin(vec3(0.78, 0.75, 0.66)), lin(vec3(0.69, 0.66, 0.58)), fine);
@@ -237,7 +237,9 @@ void fragment() {
 		tarmac = mix(tarmac, lin(vec3(0.95, 0.94, 0.88)), max(edge_line * 0.85, centre * 0.9));
 		vec3 shoulder = lin(vec3(0.66, 0.63, 0.52));
 		vec3 road = mix(shoulder, tarmac, smoothstep(0.5, 0.58, mask.r));
-		color = mix(color, road, smoothstep(0.3, 0.45, mask.r) * unowned);
+		// The highway runs on into the entrance road, so the town reads as connected;
+		// tiles the player builds simply cover it.
+		color = mix(color, road, smoothstep(0.3, 0.45, mask.r));
 	}
 	if (wetness > 0.001) {
 		// Wet ground: darker and a touch more saturated, with a soft grey sheen at grazing angles.
