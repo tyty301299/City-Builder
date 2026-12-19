@@ -117,6 +117,7 @@ func _ready() -> void:
 	await TerrainChecks.new().run(self)
 	await TerrainBuildChecks.new().run(self)
 	await TerrainLifeChecks.new().run(self)
+	await TerrainToolsChecks.new().run(self)
 	print("CITY CHECKS: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 

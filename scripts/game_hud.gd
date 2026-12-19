@@ -6,6 +6,8 @@ signal action_requested(action: String)
 signal scenic_changed(enabled: bool)
 signal service_layer_changed(layer: String)
 signal confirmation_changed(enabled: bool)
+## Water slider: `committed` is false while dragging (live preview), true on release.
+signal water_level_requested(value: float, committed: bool)
 
 const PREVIEW = preload("res://scripts/structure_preview.gd")
 const NAMES: Dictionary = {
@@ -125,6 +127,28 @@ var _story_name: Label
 var _toast_tween: Tween
 var _catalog_count: Label
 var _title_block: VBoxContainer
+var _sculpting: bool = false
+var _sculpt_layer: Control
+var _sculpt_bar: PanelContainer
+var _sculpt_card: PanelContainer
+var _sculpt_brush: VBoxContainer
+var _sculpt_water: HBoxContainer
+var _sculpt_tools: Array[Button] = []
+var _sculpt_sizes: Array[Button] = []
+var _sculpt_strengths: Array[Button] = []
+var _sculpt_undo: Button
+var _sculpt_undo_count: Label
+var _sculpt_undo_badge: PanelContainer
+var _water_slider: VSlider
+var _water_value: Label
+var _water_safe: Label
+var _water_dragging: bool = false
+var _water_mark: ColorRect
+var _safe_water: float = CityTerrain.MAX_WATER
+var _coach: PanelContainer
+var _sculpt_slide: float = 1.0
+var _sculpt_tween: Tween
+var _coach_tween: Tween
 
 
 ## Circular objective progress drawn in place of a flat bar.
@@ -176,6 +200,7 @@ func _ready() -> void:
 	_build_camera()
 	_build_service_panel()
 	_build_project_panel()
+	_build_sculpt()
 	_growth_panel = CityGrowthPanel.new()
 	_growth_panel.names = NAMES
 	_growth_panel.choice_requested.connect(func(kind: String) -> void: action_requested.emit("growth_" + kind))
@@ -566,7 +591,7 @@ func _size_mission() -> void:
 		return
 	_mission_button.custom_minimum_size.y = 84
 	_mission_button.size.y = 84
-	_mission_button.visible = _mode == 0 and not _catalog_open and not _scenic and not _metrics_panel.visible and not _context.visible and _service_layer.is_empty() and not _project_panel.visible and (_growth_panel == null or not _growth_panel.visible)
+	_mission_button.visible = _mode == 0 and not _sculpting and not _catalog_open and not _scenic and not _metrics_panel.visible and not _context.visible and _service_layer.is_empty() and not _project_panel.visible and (_growth_panel == null or not _growth_panel.visible)
 	_sync_dock()
 
 
@@ -579,7 +604,7 @@ func _sync_dock() -> void:
 
 func _sync_toolbar() -> void:
 	if _dock_panel != null:
-		_dock_panel.visible = not _catalog_open and not _context.visible and (_growth_panel == null or not _growth_panel.visible)
+		_dock_panel.visible = not _sculpting and not _catalog_open and not _context.visible and (_growth_panel == null or not _growth_panel.visible)
 	_size_mission()
 
 
@@ -837,6 +862,8 @@ func _build_bottom() -> void:
 	_dock_buttons["neighborhood"] = _tile(_action_button("Khu phố", "neighborhood", "park", "DockButton"))
 	tools.add_child(_dock_buttons["services"])
 	tools.add_child(_dock_buttons["neighborhood"])
+	_dock_buttons["terrain"] = _tile(_action_button("Địa hình", "terrain", "terrain", "DockButton"))
+	tools.add_child(_dock_buttons["terrain"])
 	var scenic_button: Button = _tile(HUDTheme.button("Ngắm phố", "eye", "DockButton"))
 	scenic_button.pressed.connect(set_scenic.bind(true))
 	tools.add_child(scenic_button)
@@ -1461,6 +1488,7 @@ func _layout_safe_area() -> void:
 	if _catalog_panel != null:
 		_catalog_panel.custom_minimum_size.x = clampf(_safe.size.x - 200.0, 700.0, 1200.0)
 	_place_toast()
+	_place_sculpt()
 
 
 func _number(value: int) -> String:
@@ -1470,3 +1498,353 @@ func _number(value: int) -> String:
 		result = result.insert(position, ".")
 		position -= 3
 	return result
+
+
+# --- Terrain sculpting (Địa hình) ----------------------------------------------------
+
+func _build_sculpt() -> void:
+	_sculpt_layer = Control.new()
+	_sculpt_layer.name = "Sculpt"
+	_sculpt_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sculpt_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_safe.add_child(_sculpt_layer)
+	_sculpt_layer.resized.connect(_place_sculpt)
+	# Bottom bar: the six tools, then undo and done.
+	_sculpt_bar = PanelContainer.new()
+	_sculpt_bar.name = "SculptBar"
+	_sculpt_bar.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.SURFACE, 30, 6))
+	_sculpt_layer.add_child(_sculpt_bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 2)
+	_sculpt_bar.add_child(row)
+	for i: int in range(CitySculpt.TOOL_NAMES.size()):
+		var tool: Button = _tile(_action_button(CitySculpt.TOOL_NAMES[i], "sculpt_tool_%d" % i, CitySculpt.TOOL_ICONS[i], "DockButton"))
+		tool.custom_minimum_size.x = 112
+		tool.add_theme_constant_override("icon_max_width", 34)
+		_press_feedback(tool)
+		var marker := Panel.new()
+		marker.name = "Active"
+		marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		marker.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.GREEN, 3, 0, false))
+		marker.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		marker.offset_left = -16
+		marker.offset_right = 16
+		marker.offset_top = 3
+		marker.offset_bottom = 8
+		marker.hide()
+		tool.add_child(marker)
+		row.add_child(tool)
+		_sculpt_tools.append(tool)
+	var divider := ColorRect.new()
+	divider.color = HUDTheme.LINE
+	divider.custom_minimum_size = Vector2(2, 56)
+	divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gap := Control.new()
+	gap.custom_minimum_size.x = 4
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(gap)
+	row.add_child(divider)
+	row.add_child(gap.duplicate())
+	_sculpt_undo = _tile(_action_button("Hoàn tác", "sculpt_undo", "undo", "DockButton"))
+	_sculpt_undo.custom_minimum_size.x = 112
+	_press_feedback(_sculpt_undo)
+	row.add_child(_sculpt_undo)
+	_sculpt_undo_badge = PanelContainer.new()
+	_sculpt_undo_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var badge_style: StyleBoxFlat = HUDTheme.panel(HUDTheme.GOLD, 14, 0, false)
+	badge_style.content_margin_left = 8
+	badge_style.content_margin_right = 8
+	_sculpt_undo_badge.add_theme_stylebox_override("panel", badge_style)
+	_sculpt_undo_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_sculpt_undo_badge.offset_left = -40
+	_sculpt_undo_badge.offset_right = -10
+	_sculpt_undo_badge.offset_top = 2
+	_sculpt_undo_badge.offset_bottom = 30
+	_sculpt_undo_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_sculpt_undo_count = HUDTheme.number("0", 21, Color("4a3208"))
+	_sculpt_undo_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sculpt_undo_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_sculpt_undo_badge.add_child(_sculpt_undo_count)
+	_sculpt_undo.add_child(_sculpt_undo_badge)
+	var done: Button = _tile(_action_button("Xong", "sculpt_done", "check", "PrimaryButton"))
+	done.custom_minimum_size.x = 120
+	done.add_theme_font_override("font", HUDTheme.heavy_font())
+	_press_feedback(done)
+	row.add_child(done)
+	# Side card: brush size and strength, or the water level slider.
+	_sculpt_card = PanelContainer.new()
+	_sculpt_card.name = "SculptOptions"
+	_sculpt_card.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.SURFACE, 28, 12))
+	_sculpt_layer.add_child(_sculpt_card)
+	_sculpt_card.resized.connect(_place_sculpt)
+	_sculpt_bar.resized.connect(_place_sculpt)
+	var stack := VBoxContainer.new()
+	_sculpt_card.add_child(stack)
+	_sculpt_brush = VBoxContainer.new()
+	_sculpt_brush.add_theme_constant_override("separation", 4)
+	stack.add_child(_sculpt_brush)
+	_sculpt_brush.add_child(_caption("Cỡ cọ"))
+	var sizes := HBoxContainer.new()
+	sizes.add_theme_constant_override("separation", 4)
+	_sculpt_brush.add_child(sizes)
+	for i: int in range(CitySculpt.RADII.size()):
+		var size_button: Button = _round_action(["brush_s", "brush_m", "brush_l"][i], "sculpt_size_%d" % i, "Cọ " + CitySculpt.SIZE_NAMES[i].to_lower())
+		size_button.add_theme_constant_override("icon_max_width", [18, 28, 40][i])
+		_press_feedback(size_button)
+		sizes.add_child(size_button)
+		_sculpt_sizes.append(size_button)
+	var strength_gap := Control.new()
+	strength_gap.custom_minimum_size.y = 2
+	_sculpt_brush.add_child(strength_gap)
+	_sculpt_brush.add_child(_caption("Lực"))
+	var strengths := HBoxContainer.new()
+	strengths.add_theme_constant_override("separation", 4)
+	_sculpt_brush.add_child(strengths)
+	for i: int in range(CitySculpt.STRENGTH_NAMES.size()):
+		var strength: Button = _action_button(CitySculpt.STRENGTH_NAMES[i], "sculpt_strength_%d" % i, ["strength_low", "strength_high"][i])
+		strength.custom_minimum_size = Vector2(128, 84)
+		strength.accessibility_name = "Lực " + CitySculpt.STRENGTH_NAMES[i].to_lower()
+		_press_feedback(strength)
+		strengths.add_child(strength)
+		_sculpt_strengths.append(strength)
+	_sculpt_water = HBoxContainer.new()
+	_sculpt_water.add_theme_constant_override("separation", 10)
+	stack.add_child(_sculpt_water)
+	var rail := VBoxContainer.new()
+	rail.add_theme_constant_override("separation", 2)
+	_sculpt_water.add_child(rail)
+	var up: Button = _round_action("plus", "sculpt_water_up", "Dâng nước")
+	_press_feedback(up)
+	rail.add_child(up)
+	_water_slider = VSlider.new()
+	_water_slider.custom_minimum_size = Vector2(84, 176)
+	_water_slider.min_value = CityTerrain.MIN_WATER
+	_water_slider.max_value = CityTerrain.MAX_WATER
+	_water_slider.step = 0.01
+	_water_slider.accessibility_name = "Mực nước"
+	_water_slider.focus_mode = Control.FOCUS_ALL
+	var track: StyleBoxFlat = HUDTheme.panel(Color("e3dccb"), 8, 0, false)
+	track.content_margin_left = 7
+	track.content_margin_right = 7
+	var filled: StyleBoxFlat = HUDTheme.panel(HUDTheme.WATER, 8, 0, false)
+	filled.content_margin_left = 7
+	filled.content_margin_right = 7
+	_water_slider.add_theme_stylebox_override("slider", track)
+	_water_slider.add_theme_stylebox_override("grabber_area", filled)
+	_water_slider.add_theme_stylebox_override("grabber_area_highlight", filled)
+	var grab := load("res://sprites/ui/slider_grab.svg") as Texture2D
+	for icon: String in ["grabber", "grabber_highlight", "grabber_disabled"]:
+		_water_slider.add_theme_icon_override(icon, grab)
+	_water_slider.drag_started.connect(func() -> void: _water_dragging = true)
+	_water_slider.drag_ended.connect(func(_changed: bool) -> void:
+		_water_dragging = false
+		water_level_requested.emit(_water_slider.value, true)
+	)
+	_water_slider.value_changed.connect(func(value: float) -> void:
+		_show_water(value)
+		water_level_requested.emit(value, not _water_dragging)
+	)
+	rail.add_child(_water_slider)
+	# Gold notch on the track: the highest level that keeps every built cell dry.
+	_water_mark = ColorRect.new()
+	_water_mark.color = HUDTheme.GOLD
+	_water_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_water_mark.size = Vector2(34, 4)
+	_water_mark.position.x = 25
+	_water_mark.show_behind_parent = true
+	_water_slider.add_child(_water_mark)
+	_water_slider.resized.connect(func() -> void: _water_mark.position.y = _water_y(_safe_water) - 2.0)
+	var down: Button = _round_action("minus", "sculpt_water_down", "Hạ nước")
+	_press_feedback(down)
+	rail.add_child(down)
+	var info := VBoxContainer.new()
+	info.add_theme_constant_override("separation", 2)
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_sculpt_water.add_child(info)
+	var wave: PanelContainer = HUDTheme.badge("wave", 56, HUDTheme.WATER)
+	wave.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	info.add_child(wave)
+	info.add_child(HUDTheme.heading("Mực nước", 26))
+	_water_value = HUDTheme.number("−0,30 m", 34, HUDTheme.WATER.darkened(0.35))
+	info.add_child(_water_value)
+	_water_safe = HUDTheme.label("", 21, HUDTheme.MUTED)
+	_water_safe.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_water_safe.custom_minimum_size.x = 212
+	info.add_child(_water_safe)
+	_sculpt_water.hide()
+	_build_coach()
+	_sculpt_layer.hide()
+
+
+func _caption(text: String) -> Label:
+	var caption: Label = HUDTheme.label(text.to_upper(), 21, HUDTheme.MUTED)
+	caption.add_theme_font_override("font", HUDTheme.heavy_font())
+	return caption
+
+
+## Coach card for first-time sculpting: never takes touches, fades on its own.
+func _build_coach() -> void:
+	_coach = PanelContainer.new()
+	_coach.name = "SculptCoach"
+	_coach.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style: StyleBoxFlat = HUDTheme.panel(Color(HUDTheme.INK, 0.88), 24, 0)
+	style.content_margin_left = 12
+	style.content_margin_right = 20
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
+	_coach.add_theme_stylebox_override("panel", style)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 12)
+	_coach.add_child(row)
+	row.add_child(HUDTheme.badge("terrain", 48, HUDTheme.GREEN))
+	var lines := VBoxContainer.new()
+	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lines.add_theme_constant_override("separation", 0)
+	row.add_child(lines)
+	lines.add_child(HUDTheme.heading("Một ngón kéo để nặn đất", 23, HUDTheme.SURFACE))
+	lines.add_child(HUDTheme.label("Hai ngón: kéo, thu phóng, xoay · Vuốt lên/xuống để nghiêng", 21, Color(HUDTheme.SURFACE, 0.82)))
+	_sculpt_layer.add_child(_coach)
+	_coach.resized.connect(_place_sculpt)
+	_coach.hide()
+
+
+func set_sculpt(enabled: bool) -> void:
+	if enabled == _sculpting:
+		return
+	_sculpting = enabled
+	if enabled:
+		close_catalog()
+		_hide_details()
+		set_service_layer("")
+		set_project_visible(false)
+		set_growth_visible(false)
+	_land.visible = not enabled
+	_sync_toolbar()
+	if _sculpt_tween != null:
+		_sculpt_tween.kill()
+	if enabled:
+		_sculpt_layer.show()
+	if _reduced_motion():
+		_set_sculpt_slide(0.0 if enabled else 1.0)
+		_sculpt_layer.visible = enabled
+		return
+	_sculpt_tween = create_tween()
+	if enabled:
+		_sculpt_tween.tween_method(_set_sculpt_slide, _sculpt_slide, 0.0, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	else:
+		hide_coach()
+		_sculpt_tween.tween_method(_set_sculpt_slide, _sculpt_slide, 1.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_sculpt_tween.tween_callback(_sculpt_layer.hide)
+
+
+func _set_sculpt_slide(value: float) -> void:
+	_sculpt_slide = value
+	_place_sculpt()
+
+
+## Tool, brush and water state from CitySculpt.
+func update_sculpt(state: Dictionary) -> void:
+	var tool: int = int(state.get("tool", 0))
+	for i: int in range(_sculpt_tools.size()):
+		_sculpt_tools[i].theme_type_variation = "DockActive" if i == tool else "DockButton"
+		_sculpt_tools[i].get_node("Active").visible = i == tool
+	for i: int in range(_sculpt_sizes.size()):
+		_sculpt_sizes[i].theme_type_variation = "RoundActive" if i == int(state.get("size", 1)) else "RoundButton"
+	for i: int in range(_sculpt_strengths.size()):
+		_sculpt_strengths[i].theme_type_variation = "ChoiceActive" if i == int(state.get("strength", 0)) else "Button"
+	var undo: int = int(state.get("undo", 0))
+	_sculpt_undo.disabled = undo <= 0
+	_sculpt_undo_badge.visible = undo > 0
+	HUDTheme.set_display_text(_sculpt_undo_count, str(undo))
+	var water: bool = tool == CitySculpt.Tool.LEVEL
+	_sculpt_brush.visible = not water
+	_sculpt_water.visible = water
+	if not _water_dragging:
+		_water_slider.set_value_no_signal(float(state.get("water", CityTerrain.DEFAULT_WATER)))
+	_show_water(_water_slider.value)
+	var safe: float = float(state.get("safe_water", CityTerrain.MAX_WATER))
+	_safe_water = safe
+	_water_safe.text = "Cao nhất %s\ngiữ khô nhà, đường" % _metres(safe)
+	_water_mark.position.y = _water_y(safe) - 2.0
+	_water_mark.visible = safe < CityTerrain.MAX_WATER - 0.005
+	_sculpt_card.reset_size()
+	_place_sculpt()
+
+
+## Slider y (local) of a water level, matching how VSlider places its grabber.
+func _water_y(value: float) -> float:
+	var grab: float = float(_water_slider.get_theme_icon("grabber").get_height())
+	var ratio: float = inverse_lerp(_water_slider.min_value, _water_slider.max_value, value)
+	return (1.0 - ratio) * (_water_slider.size.y - grab) + grab / 2.0
+
+
+func _show_water(value: float) -> void:
+	HUDTheme.set_display_text(_water_value, _metres(value))
+
+
+static func _metres(value: float) -> String:
+	var text: String = "%.2f\u00a0m" % absf(value)
+	return ("−" if value < -0.005 else ("+" if value > 0.005 else "")) + text.replace(".", ",")
+
+
+func show_coach() -> void:
+	if _coach_tween != null:
+		_coach_tween.kill()
+	_coach.show()
+	_coach.modulate.a = 0.0 if not _reduced_motion() else 1.0
+	_place_sculpt()
+	_coach_tween = create_tween()
+	if not _reduced_motion():
+		_coach_tween.tween_property(_coach, "modulate:a", 1.0, 0.3)
+	_coach_tween.tween_interval(7.0)
+	_coach_tween.tween_callback(hide_coach)
+
+
+func hide_coach() -> void:
+	if _coach == null or not _coach.visible:
+		return
+	if _coach_tween != null:
+		_coach_tween.kill()
+	if _reduced_motion():
+		_coach.hide()
+		return
+	_coach_tween = create_tween()
+	_coach_tween.tween_property(_coach, "modulate:a", 0.0, 0.35)
+	_coach_tween.tween_callback(_coach.hide)
+
+
+func _place_sculpt() -> void:
+	if _sculpt_layer == null:
+		return
+	var area: Vector2 = _sculpt_layer.size
+	var slide: float = _sculpt_slide
+	_sculpt_bar.size = _sculpt_bar.get_combined_minimum_size()
+	var bar: Vector2 = _sculpt_bar.size
+	_sculpt_bar.position = Vector2(roundf((area.x - bar.x) / 2.0), area.y - bar.y + slide * (bar.y + 40.0))
+	_sculpt_bar.modulate.a = clampf(1.0 - slide * 1.4, 0.0, 1.0)
+	_sculpt_card.size = _sculpt_card.get_combined_minimum_size()
+	var card: Vector2 = _sculpt_card.size
+	var top: float = maxf(96.0, area.y - bar.y - 14.0 - card.y)
+	_sculpt_card.position = Vector2(-slide * (card.x + 40.0), top)
+	_sculpt_card.modulate.a = clampf(1.0 - slide * 1.4, 0.0, 1.0)
+	_coach.size = _coach.get_combined_minimum_size()
+	_coach.position = Vector2(roundf((area.x - _coach.size.x) / 2.0), 100.0)
+
+
+## Buttons sink a little under the finger and spring back.
+func _press_feedback(button: Button) -> void:
+	button.resized.connect(func() -> void: button.pivot_offset = button.size / 2.0)
+	button.button_down.connect(func() -> void:
+		if _reduced_motion():
+			return
+		button.pivot_offset = button.size / 2.0
+		create_tween().tween_property(button, "scale", Vector2(0.92, 0.92), 0.06)
+	)
+	button.button_up.connect(func() -> void:
+		if _reduced_motion():
+			button.scale = Vector2.ONE
+			return
+		create_tween().tween_property(button, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	)

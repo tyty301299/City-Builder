@@ -702,6 +702,8 @@ func _fresh_city(play_mode: String) -> DataMap:
 			cell.structure = 0
 			cell.orientation = gridmap.get_orthogonal_index_from_basis(Basis(Vector3.UP, PI / 2.0))
 			result.structures.append(cell)
+		# New cities start on gentle natural land; the sample city and old saves stay flat.
+		result.terrain_heights = TerrainGen.generate()
 		return result
 	# Only load the trusted sample bundled with the project, never user resources.
 	var source := load("res://sample map/map.res") as DataMap

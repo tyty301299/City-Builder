@@ -5,6 +5,12 @@ signal framing_requested
 signal road_started(position: Vector2)
 signal road_updated(position: Vector2)
 signal road_canceled
+## Sculpting: one finger (or the left mouse button) shapes the land.
+## `interrupted` is true when a second finger turned the stroke into a camera gesture.
+signal sculpt_started(position: Vector2)
+signal sculpt_moved(position: Vector2)
+signal sculpt_ended(interrupted: bool)
+signal sculpt_hovered(position: Vector2)
 
 const SPEED: float = 12.0
 const PAN_LIMIT: float = 18.0
@@ -19,6 +25,12 @@ const FLICK_WINDOW_USEC: int = 90000
 const DOUBLE_TAP_MSEC: int = 320
 const DOUBLE_TAP_DISTANCE: float = 44.0
 const DOUBLE_TAP_ZOOM: float = 0.68
+## Camera pitch range (degrees, negative looks down) for the two-finger tilt.
+const MIN_PITCH: float = -70.0
+const MAX_PITCH: float = -35.0
+const TILT_SPEED: float = 0.16
+## Right mouse button pans while sculpting (Mac preview).
+const PAN_POINTER: int = -3
 var camera_position: Vector3 = Vector3.ZERO
 var camera_rotation: Vector3 = Vector3.ZERO
 var zoom: float = 42.0
@@ -27,6 +39,10 @@ var input_enabled: bool = true
 var road_drawing: bool = false
 ## Double-tap zoom only in plain view mode; build tools use quick taps to pick cells.
 var plain_view: bool = true
+## Sculpt mode: one finger shapes the land, two fingers move the camera, taps never select.
+var sculpting: bool = false
+## Land under the camera (null: flat ground at y = 0).
+var terrain: CityTerrain
 var _drawing_pointer: int = -2
 var _touches_down: Dictionary = {}
 var _glide := Vector3.ZERO
@@ -35,6 +51,11 @@ var _pan_velocity := Vector3.ZERO
 var _last_pan_usec: int = 0
 var _last_tap_msec: int = -100000
 var _last_tap_position := Vector2.ZERO
+## Height of the ground grabbed by the current pan, so hills stay under the fingers.
+var _anchor_height: float = 0.0
+var _anchor_valid: bool = false
+## The orbit point rides on the land so rotation and zoom centre on hills, not under them.
+var _lift: float = 0.0
 @onready var camera: Camera3D = $Camera
 
 
@@ -56,8 +77,9 @@ func _process(delta: float) -> void:
 		_overscroll *= exp(-9.0 * delta)
 		if _overscroll.length_squared() < 0.0001:
 			_overscroll = Vector3.ZERO
+	_lift = _ground_lift() if CityFeedback.motion_reduced else lerpf(_lift, _ground_lift(), 1.0 - exp(-4.0 * delta))
 	var weight: float = 1.0 - exp(-10.0 * delta)
-	position = position.lerp(camera_position + _soft(_overscroll), weight)
+	position = position.lerp(camera_position + _soft(_overscroll) + Vector3(0.0, _lift, 0.0), weight)
 	rotation_degrees = rotation_degrees.lerp(camera_rotation, weight)
 	camera.position = camera.position.lerp(Vector3(0, 0, zoom), 1.0 - exp(-8.0 * delta))
 
@@ -94,8 +116,7 @@ func _input(event: InputEvent) -> void:
 			if _touches_down.size() > 1:
 				_mark_multiple_touches()
 				if _drawing_pointer != -2:
-					_drawing_pointer = -2
-					road_canceled.emit()
+					_cancel_stroke(true)
 		else:
 			_touches_down.erase(event.index)
 	# Clear accepted pointers even if UI consumes the release. Defer until after
@@ -126,6 +147,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				_press_pointer(-1, event.position)
 			else:
 				_release_pointer(-1, event.position)
+		elif event.button_index == MOUSE_BUTTON_RIGHT and sculpting:
+			if event.pressed:
+				_press_pointer(PAN_POINTER, event.position)
+			else:
+				_release_pointer(PAN_POINTER, event.position)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			set_zoom(zoom - 3.0)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -133,8 +159,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion:
 		if Input.is_action_pressed("camera_rotate"):
 			camera_rotation.y -= event.relative.x * 0.2
+			camera_rotation.x = clampf(camera_rotation.x - event.relative.y * TILT_SPEED, MIN_PITCH, MAX_PITCH)
 		else:
 			_drag_pointer(-1, event.position)
+			_drag_pointer(PAN_POINTER, event.position)
+			if sculpting and gesture.points.is_empty():
+				sculpt_hovered.emit(event.position)
 	elif event.is_action_pressed("camera_center"):
 		framing_requested.emit()
 
@@ -145,6 +175,11 @@ func set_zoom(value: float) -> void:
 
 func rotate_camera() -> void:
 	camera_rotation.y += 90.0
+
+
+## Tilt toward a top-down view (positive) or toward the horizon (negative), in degrees.
+func tilt_camera(degrees: float) -> void:
+	camera_rotation.x = clampf(camera_rotation.x - degrees, MIN_PITCH, MAX_PITCH)
 
 
 func center_camera() -> void:
@@ -200,24 +235,65 @@ func focus_cell(cell: Vector2i, immediate: bool = false) -> void:
 
 
 func _apply_gesture(change: Dictionary) -> void:
+	if change.has("tilt"):
+		tilt_camera(float(change["tilt"]) * TILT_SPEED)
+		return
 	if change.has("from"):
-		var plane := Plane(Vector3.UP, 0.0)
+		var plane := Plane(Vector3.UP, _ground_height(change["from"]))
 		var before: Variant = plane.intersects_ray(camera.project_ray_origin(change["from"]), camera.project_ray_normal(change["from"]))
 		# Project the new midpoint at the new zoom so the ground stays under the fingers.
 		if change.has("zoom"):
 			set_zoom(zoom * float(change["zoom"]))
 			camera.position.z = zoom
+		# Twist turns the map around the fingers: yaw now, then the pan below re-centres.
+		var twist: float = rad_to_deg(float(change.get("twist", 0.0)))
+		if absf(twist) > 0.001:
+			camera_rotation.y += twist
+			rotation_degrees.y += twist
 		var after: Variant = plane.intersects_ray(camera.project_ray_origin(change["to"]), camera.project_ray_normal(change["to"]))
 		if before != null and after != null:
 			var shift: Vector3 = before - after
-			var raw: Vector3 = position - _soft(_overscroll) + _overscroll + shift
+			var lift := Vector3(0.0, _lift, 0.0)
+			var raw: Vector3 = position - lift - _soft(_overscroll) + _overscroll + shift
 			camera_position = raw
 			_clamp_pan()
 			# Past the edge the map follows the finger with growing resistance.
 			_overscroll = Vector3.ZERO if CityFeedback.motion_reduced else raw - camera_position
-			position = camera_position + _soft(_overscroll)
+			if CityFeedback.motion_reduced:
+				_lift = _ground_lift()
+				lift.y = _lift
+			position = camera_position + _soft(_overscroll) + lift
 			if not change.has("zoom"):
 				_track_velocity(shift)
+
+
+## Height of the land under the orbit point (0 off the land or without terrain).
+func _ground_lift() -> float:
+	if terrain == null or not CityTerrain.contains_world(camera_position.x, camera_position.z):
+		return 0.0
+	return maxf(terrain.height_at(camera_position.x, camera_position.z), terrain.water_level)
+
+
+## Height of the ground a pan grabs: picked once per gesture from the land under the
+## fingers, then held, so a drag across a ridge never jumps.
+func _ground_height(screen_position: Vector2) -> float:
+	if _anchor_valid and not gesture.points.is_empty():
+		return _anchor_height
+	_anchor_height = 0.0
+	if terrain != null:
+		var hit: Variant = terrain.raycast(camera.project_ray_origin(screen_position), camera.project_ray_normal(screen_position))
+		if hit is Vector3 and CityTerrain.contains_world(hit.x, hit.z):
+			_anchor_height = clampf(hit.y, CityTerrain.MIN_HEIGHT, CityTerrain.MAX_HEIGHT)
+	_anchor_valid = true
+	return _anchor_height
+
+
+func _ground_point(screen_position: Vector2) -> Variant:
+	var origin: Vector3 = camera.project_ray_origin(screen_position)
+	var direction: Vector3 = camera.project_ray_normal(screen_position)
+	if terrain != null:
+		return terrain.raycast(origin, direction)
+	return Plane(Vector3.UP, 0.0).intersects_ray(origin, direction)
 
 
 func _track_velocity(shift: Vector3) -> void:
@@ -232,7 +308,7 @@ func _track_velocity(shift: Vector3) -> void:
 
 ## Zoom one step in toward a double-tapped point, keeping that point under the finger.
 func zoom_step_at(screen_position: Vector2) -> void:
-	var ground: Variant = Plane(Vector3.UP, 0.0).intersects_ray(camera.project_ray_origin(screen_position), camera.project_ray_normal(screen_position))
+	var ground: Variant = _ground_point(screen_position)
 	var previous: float = zoom
 	set_zoom(zoom * DOUBLE_TAP_ZOOM)
 	if ground != null and previous > 0.0:
@@ -253,53 +329,88 @@ func _discard_released(id: int, old_point: Variant) -> void:
 
 func _discard_pointer(id: int) -> void:
 	_touches_down.erase(id)
+	_anchor_valid = false
 	if _drawing_pointer == id:
-		_drawing_pointer = -2
-		road_canceled.emit()
+		_cancel_stroke(false)
 	gesture.points.erase(id)
+	gesture._begin_pair()
+
+
+func _stroke_tool() -> bool:
+	return road_drawing or sculpting
+
+
+## Drop the active one-finger stroke. Roads discard their preview; a sculpt stroke ends
+## (kept, unless a second finger landed right away, see CitySculpt.end_stroke).
+func _cancel_stroke(second_finger: bool) -> void:
+	if _drawing_pointer == -2:
+		return
+	_drawing_pointer = -2
+	if sculpting:
+		sculpt_ended.emit(second_finger)
+	else:
+		road_canceled.emit()
 
 
 func _press_pointer(id: int, screen_position: Vector2) -> void:
 	# Touching the map catches a gliding camera.
 	_glide = Vector3.ZERO
 	_pan_velocity = Vector3.ZERO
+	_anchor_valid = false
 	gesture.press(id, screen_position)
 	if _touches_down.size() > 1:
 		_mark_multiple_touches()
-	if not road_drawing:
+	if not _stroke_tool() or id == PAN_POINTER:
+		if id == PAN_POINTER and _drawing_pointer != -2:
+			_cancel_stroke(true)
 		return
 	if _touches_down.size() > gesture.points.size():
-		_drawing_pointer = -2
-		road_canceled.emit()
+		if road_drawing:
+			_drawing_pointer = -2
+			road_canceled.emit()
+		else:
+			_cancel_stroke(true)
 		return
 	if gesture.points.size() == 1:
 		_drawing_pointer = id
-		road_started.emit(screen_position)
-	else:
+		if sculpting:
+			sculpt_started.emit(screen_position)
+		else:
+			road_started.emit(screen_position)
+	elif road_drawing:
 		_drawing_pointer = -2
 		road_canceled.emit()
+	else:
+		_cancel_stroke(true)
 
 
 func _drag_pointer(id: int, screen_position: Vector2) -> void:
 	var change: Dictionary = gesture.drag(id, screen_position)
 	if _touches_down.size() > 1 and _touches_down.size() > gesture.points.size():
 		return
-	if road_drawing and _drawing_pointer == id:
-		road_updated.emit(screen_position)
-	elif not road_drawing or change.has("zoom"):
+	if _stroke_tool() and _drawing_pointer == id:
+		if sculpting:
+			sculpt_moved.emit(screen_position)
+		else:
+			road_updated.emit(screen_position)
+	elif not _stroke_tool() or change.has("pair") or id == PAN_POINTER:
 		_apply_gesture(change)
 
 
 func _release_pointer(id: int, screen_position: Vector2) -> void:
 	var tap: bool = gesture.release(id, screen_position)
+	_anchor_valid = false
 	if gesture.points.is_empty() and not tap and _drawing_pointer != id and not CityFeedback.motion_reduced \
 			and Time.get_ticks_usec() - _last_pan_usec < FLICK_WINDOW_USEC and _pan_velocity.length() > 1.5:
 		_glide = _pan_velocity.limit_length(MAX_GLIDE)
 	_pan_velocity = Vector3.ZERO
 	if _drawing_pointer == id:
 		_drawing_pointer = -2
-		road_updated.emit(screen_position)
-	elif tap and not road_drawing:
+		if sculpting:
+			sculpt_ended.emit(false)
+		else:
+			road_updated.emit(screen_position)
+	elif tap and not _stroke_tool():
 		world_tapped.emit(screen_position)
 		var now: int = Time.get_ticks_msec()
 		if not plain_view:
@@ -313,9 +424,8 @@ func _release_pointer(id: int, screen_position: Vector2) -> void:
 
 
 func reset_gestures() -> void:
-	if _drawing_pointer != -2:
-		road_canceled.emit()
-	_drawing_pointer = -2
+	_cancel_stroke(false)
+	_anchor_valid = false
 	gesture.reset()
 	_touches_down.clear()
 	_glide = Vector3.ZERO
