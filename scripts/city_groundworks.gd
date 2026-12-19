@@ -39,7 +39,8 @@ static func _built_edges(terrain: CityTerrain, cell: Vector2i, built: Dictionary
 	var rect: Rect2i = CityTerrain.cell_samples(cell)
 	var values := PackedFloat32Array()
 	for side: Vector2i in SIDES:
-		if not built.has(cell + side):
+		# A bridge's edge is the canal bank below it, not something to line up with.
+		if not built.has(cell + side) or terrain.decks.has(cell + side):
 			continue
 		for k: int in range(CityTerrain.RES + 1):
 			var i: int = rect.end.x - 1 if side.x > 0 else rect.position.x if side.x < 0 else rect.position.x + k

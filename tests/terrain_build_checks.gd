@@ -146,6 +146,18 @@ func run(runner: Node) -> void:
 	_check.call(_counts_match(b), "the drawing follows demolition")
 	var deck_count: int = land.decks.size()
 	_check.call(b.save_city(true) == OK and b.load_city() and land.decks.size() == deck_count and _counts_match(b), "bridges and the drawing come back the same after save and reload")
+	# A brand-new city on natural land settles its starter roads onto the hills.
+	b.new_city()
+	land.set_pins([], 16.0)
+	for _k: int in range(20):
+		land.apply_brush(CityTerrain.Tool.RAISE, Vector2(0.6, 0.8), 3.0, 2.0, 0.05)
+	var bumpy: bool = not land.is_flat(Vector2i(1, 0), 0.05)
+	_check.call(bumpy and b.settle_ground(), "settling a new hilly city moves land under its starter roads")
+	var settled: bool = true
+	for x: int in range(-1, 2):
+		var c: PackedFloat32Array = view.corners(Vector2i(x, 0))
+		settled = settled and absf(land.height_at(x, 0.0) - (c[0] + c[1] + c[2] + c[3]) * 0.25) < 0.01 and not land.can_undo()
+	_check.call(settled and b.gridmap.get_used_cells().size() == 3 and _counts_match(b), "starter roads lie on their own land patches after settling")
 	game.queue_free()
 	await tree.process_frame
 

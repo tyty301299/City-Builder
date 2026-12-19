@@ -33,9 +33,10 @@ static func _append(node: Node, parent_transform: Transform3D, result: ArrayMesh
 
 # --- Road tiles on sculpted land --------------------------------------------------
 
-## Longest horizontal triangle edge kept when a tile must bend over a twisted patch;
-## matches the land's 0.25 sample spacing so roads never cut through hills.
-const BEND_EDGE: float = 0.26
+## Longest horizontal triangle edge kept when a tile must bend over a twisted patch.
+## Half a cell keeps the bend within 3 cm of the patch (the road rides 6 cm above the
+## drawn land), so roads never cut through hills at a quarter of the triangles.
+const BEND_EDGE: float = 0.51
 
 static var _oriented: Dictionary = {}
 

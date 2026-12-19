@@ -680,6 +680,8 @@ func switch_city(play_mode: String, target_path: String, create_new: bool = fals
 	active_slot = play_mode
 	save_path = target_path
 	_apply_map(loaded)
+	if create_new and settle_ground():
+		_mark_dirty()
 	notice.emit("Đã khôi phục bản dự phòng · " + str(CitySlots.NAMES[play_mode]) if recovered else "Đã mở · " + str(CitySlots.NAMES[play_mode]))
 	return true
 
@@ -721,6 +723,7 @@ func _fresh_city(play_mode: String) -> DataMap:
 
 func new_city() -> void:
 	_apply_map(_fresh_city(active_slot))
+	settle_ground()
 	_mark_dirty()
 	changed.emit()
 
@@ -732,7 +735,7 @@ func _apply_map(loaded: DataMap) -> void:
 		gridmap.set_cell_item(Vector3i(cell.position.x, 0, cell.position.y), cell.structure, cell.orientation)
 	terrain.load_heights(loaded.terrain_heights, loaded.water_level)
 	sync_terrain_pins(true)
-	structures_view.sync()
+	structures_view.rebuild_all()
 	_dirty = false
 	_save_debounce.stop()
 	_elapsed = 0.0
@@ -741,6 +744,47 @@ func _apply_map(loaded: DataMap) -> void:
 	_rebuild_economy()
 	set_mode(Mode.VIEW)
 	changed.emit()
+
+
+## Earthworks for structures that were placed before the land was shaped (a brand-new
+## city on natural terrain): roads become their patches, buildings their pads, as if
+## built one by one outward from the entrance. Flat land is untouched. Only for new
+## cities: on a lived-in city every built cell is already settled and pinned.
+## Returns true when any land moved.
+func settle_ground() -> bool:
+	if terrain.is_flat_map():
+		return false
+	var half: float = float(CityDevelopment.plot_size(map.plot_tier)) / 2.0
+	var cells: Array[Vector2i] = []
+	for position: Vector3i in gridmap.get_used_cells():
+		cells.append(Vector2i(position.x, position.z))
+	var roads: Dictionary = _road_cells_built()
+	# Roads first, then everything else; each group outward from the entrance.
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		if roads.has(a) != roads.has(b):
+			return roads.has(a)
+		return a.length_squared() < b.length_squared())
+	var settled: Array[Vector2i] = []
+	var settled_roads: Dictionary = {}
+	var moved: bool = false
+	terrain.set_pins(settled, half)
+	for cell: Vector2i in cells:
+		if roads.has(cell):
+			var single: Array[Vector2i] = [cell]
+			moved = CityGroundworks.shape_road(terrain, CityGroundworks.plan_road(terrain, single, settled_roads)) or moved
+			settled_roads[cell] = true
+		else:
+			var neighbours: Dictionary = {}
+			for side: Vector2i in CityGroundworks.SIDES:
+				if settled.has(cell + side):
+					neighbours[cell + side] = true
+			moved = CityGroundworks.level_pad(terrain, cell, float(CityGroundworks.pad_plan(terrain, cell, neighbours).height)) or moved
+		settled.append(cell)
+		terrain.set_pins(settled, half)
+	terrain.clear_undo()
+	sync_terrain_pins(true)
+	structures_view.sync()
+	return moved
 
 
 func _update_preview() -> void:

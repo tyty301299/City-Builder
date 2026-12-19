@@ -80,6 +80,19 @@ func sync() -> void:
 	flush()
 
 
+## Redraw everything from the GridMap and the land (a city was loaded or replaced).
+func rebuild_all() -> void:
+	_cells.clear()
+	_pad_y.clear()
+	_corners.clear()
+	_decks_stale = true
+	for item: int in _items:
+		_dirty_items[item] = true
+	for chunk: Vector2i in _chunks:
+		_dirty_chunks[chunk] = true
+	sync()
+
+
 func flush() -> void:
 	if _roads_changed or _decks_stale:
 		var redraw: bool = _roads_changed
