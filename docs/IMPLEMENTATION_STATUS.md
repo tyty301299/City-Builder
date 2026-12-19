@@ -2,7 +2,7 @@
 
 Đây là prototype phát triển từ Kenney Starter Kit, ưu tiên iOS. Chưa phải bản 1.0 đã nghiệm thu hoặc đã phát hành.
 
-**iPhone 11 thật.** Bản 0.4.10 build 14 đã cài và mở được. Chủ máy xác nhận thao tác chạm. Đã kiểm tra [save chính và dự phòng](MOBILE_ARTIFACTS.md) bằng cách nạp bản sao trên Mac. Mốc F còn mở, cần kiểm tra khôi phục và đo hiệu năng trên máy thật.
+**iPhone 11 thật.** Bản 0.4.10 build 14 đã cài và mở được. Chủ máy xác nhận thao tác chạm ban đầu. [Thử trên máy thật](MOBILE_ARTIFACTS.md) đã lưu và mở lại bản sao chiến dịch qua hai tiến trình, kéo và zoom tự động 30 giây trên 7 ô đạt 59,99 lần vẽ/giây. Mốc F còn mở cho tải lớn, thao tác tay sau chỉnh camera, Android và người chơi mới.
 
 **iOS Simulator.** Bản QA trên iPhone 17/iOS 26.5 đã qua build, cài đặt và mở menu. Khi Simulator dùng Apple Software Renderer, helper chọn chế độ nhẹ và tắt nền 3D trong menu. [Số đo và giới hạn](SIMULATOR_QA.md) cho thấy menu vẫn chậm. Phiên logic riêng đạt 33/33 kiểm tra khi tắt vẽ.
 

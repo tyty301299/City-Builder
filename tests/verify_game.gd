@@ -375,6 +375,23 @@ func _camera_timing(view: Node3D) -> void:
 		view._process(1.0 / 120.0)
 	Input.action_release("camera_right")
 	check(at_30.distance_to(view.camera_position) < 0.001, "camera travels the same distance at 30 and 120 FPS")
+	view.position = Vector3.ZERO
+	view.camera.position.z = 42.0
+	var size: Vector2 = view.get_viewport().get_visible_rect().size
+	var start := size * Vector2(0.64, 0.55)
+	var finish := size * Vector2(0.67, 0.59)
+	var ground := Plane(Vector3.UP, 0.0)
+	var anchor: Vector3 = ground.intersects_ray(view.camera.project_ray_origin(start), view.camera.project_ray_normal(start))
+	view._apply_gesture({"from": start, "to": finish, "zoom": 0.8})
+	check(view.camera.unproject_position(anchor).distance_to(finish) < 0.5, "off-center pinch keeps the ground under the moving midpoint immediately")
+	view.gesture.press(0, start)
+	var old_point: Dictionary = view.gesture.points[0]
+	view.gesture.release(0, start)
+	view.gesture.press(0, start)
+	view._discard_released(0, old_point)
+	check(view.gesture.points.has(0), "stale touch release cannot erase a new press with the same index")
+	view._discard_released(0, view.gesture.points[0])
+	check(view.gesture.points.is_empty(), "UI-consumed release still clears the original touch")
 	view._apply_gesture({"from": Vector2(640, 360), "to": Vector2(100000, 360)})
 	check(absf(view.camera_position.x) <= view.PAN_LIMIT and absf(view.camera_position.z) <= view.PAN_LIMIT, "touch dragging stays within the same world bounds as keyboard movement")
 	var frame: Array[Vector3i] = [Vector3i(-16, 0, -16), Vector3i(15, 0, 15)]

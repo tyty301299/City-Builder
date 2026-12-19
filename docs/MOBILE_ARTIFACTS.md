@@ -30,6 +30,20 @@ Lúc 19:28 đã sao chép lại hai file và thử mở từng bản độc lậ
 
 ## Đo cục bộ trên iPhone
 
+### Kết quả iPhone 11 ngày 19/12/2026
+
+| Cảnh | Khoảng đo | Lần vẽ/giây | p95 | Bộ nhớ cao nhất trong mẫu | Nhiệt iOS |
+|---|---:|---:|---:|---:|---|
+| Menu trước chỉnh camera | 162 s | 60,00 | 18,89 ms | 254,9 MiB | nominal |
+| Kéo và zoom tự động sau chỉnh camera | 29,92 s | 59,99 | 17,98 ms | 222,3 MiB | nominal |
+| Toàn phiên thành phố kể cả sau chuyển động | 41,92 s | 59,99 | 17,96 ms | 242,5 MiB | nominal |
+
+Chạy hai lần với biến môi trường iOS `CITY_QA_SESSION` lần lượt là `save` và `resume`. Lần đầu sao chép save vào `Documents/qa-session`, mở chiến dịch, so trạng thái và ghi lại. Lần sau dùng tiến trình mới và đọc lại file trong thư mục đó. Hai báo cáo đều có `matches` và `saved` bằng true, 7 ô và $9.613. Save gốc khớp từng byte sau thử nghiệm. Mở lại không truyền biến để trở về slot thông thường.
+
+Kịch bản gọi hàm xử lý hai ngón trong 30.003 ms. Lấy các lô đến lần flush cuối chuyển động (1.795 khoảng, 15 mẫu bộ nhớ), có 1 khoảng dài 38,14 ms vượt 33,33 ms. Toàn phiên lấy 24 mẫu bộ nhớ. Đây là cảnh 5 đường, 2 nhà, không có cư dân. Chưa đánh giá tải lớn, nhiệt kéo dài, độ trễ đầu vào phần cứng hoặc FPS hiển thị thực. Bằng chứng cục bộ ở `build/evidence/iphone11-baseline`, `iphone11-motion` và `iphone11-qa-*.json` trong cùng thư mục cha.
+
+### Dựng và đọc báo cáo
+
 Từ bản xuất iOS Debug khớp source, chạy `python3 scripts/prepare_device_probe.py`. Mở project trong thư mục riêng mà lệnh in ra, ký bằng thông tin dành cho bản thử. Bản này bổ sung đo trong tối đa 20 phút hoạt động, ghi đè hai file đo khi khởi động lại. Sao chép `Documents/qa-frames.jsonl` và `Documents/qa-memory.csv` vào cùng thư mục trước khi mở lại. Chạy `python3 scripts/device_metrics.py THU_MUC` để tổng hợp.
 
 Ghi thời gian thực lúc mở save, pan, zoom, xây và hủy. Quan sát ít nhất một lần về nền rồi quay lại. Khoảng cách giữa các tín hiệu Godot `frame_post_draw` đo nhịp vẽ của engine. Cần đo riêng thời điểm hiển thị thực. Mẫu `phys_footprint` và mức nhiệt của iOS lấy mỗi 2 giây khi ứng dụng hoạt động. Mức nhiệt là phân loại hệ thống, không phải độ C. Bản thường không kèm hai bộ đo.

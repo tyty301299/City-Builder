@@ -54,9 +54,9 @@ func _input(event: InputEvent) -> void:
 	# Clear accepted pointers even if UI consumes the release. Defer until after
 	# _unhandled_input, so a normal world tap can still finish its gesture.
 	if event is InputEventScreenTouch and not event.pressed:
-		call_deferred("_discard_pointer", event.index)
+		call_deferred("_discard_released", event.index, gesture.points.get(event.index))
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		call_deferred("_discard_pointer", -1)
+		call_deferred("_discard_released", -1, gesture.points.get(-1))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -143,15 +143,24 @@ func focus_cell(cell: Vector2i, immediate: bool = false) -> void:
 
 
 func _apply_gesture(change: Dictionary) -> void:
-	if change.has("zoom"):
-		set_zoom(zoom * float(change["zoom"]))
 	if change.has("from"):
 		var plane := Plane(Vector3.UP, 0.0)
 		var before: Variant = plane.intersects_ray(camera.project_ray_origin(change["from"]), camera.project_ray_normal(change["from"]))
+		# Project the new midpoint at the new zoom so the ground stays under the fingers.
+		if change.has("zoom"):
+			set_zoom(zoom * float(change["zoom"]))
+			camera.position.z = zoom
 		var after: Variant = plane.intersects_ray(camera.project_ray_origin(change["to"]), camera.project_ray_normal(change["to"]))
 		if before != null and after != null:
-			camera_position += before - after
+			camera_position = position + (before - after)
 			_clamp_pan()
+			position = camera_position
+
+
+func _discard_released(id: int, old_point: Variant) -> void:
+	# iOS may reuse an index before the deferred cleanup runs.
+	if old_point != null and is_same(gesture.points.get(id), old_point):
+		_discard_pointer(id)
 
 
 func _discard_pointer(id: int) -> void:
