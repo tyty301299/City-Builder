@@ -25,7 +25,8 @@ const VILLAGE := Rect2(-51.0, -9.0, 32.5, 22.0)
 const HAMLETS: Array[Vector2] = [Vector2(-33, -37), Vector2(6, -45), Vector2(-21, 41), Vector2(10, 36), Vector2(52, -30), Vector2(57, 31), Vector2(-66, 20), Vector2(-64, -25)]
 const BRIDGE_Z: float = -1.6
 const GATE_X: float = -19.4
-## Starter props live on cells near the entrance and hide when a cell is used.
+## Starter props live on cells near the entrance and hide when a cell is used or
+## sinks under a lake; on sculpted land they stand on the ground where they are.
 const STARTERS: Array = [
 	{"kind": "banyan", "at": Vector2(2.5, -2.5), "cells": [Vector2i(2, -3), Vector2i(3, -3), Vector2i(2, -2), Vector2i(3, -2)]},
 	{"kind": "tea_stall", "at": Vector2(2.0, -1.0), "cells": [Vector2i(2, -1)]},
@@ -51,6 +52,8 @@ var _owned_half: float = -1.0
 var _zoom: float = -1.0
 var _reduced: int = -1
 var _showcase: bool = false
+var _land: CityTerrain
+var _starters_dirty: bool = false
 
 
 func _ready() -> void:
@@ -93,7 +96,7 @@ func _ready() -> void:
 		node.scale = Vector3.ONE * (0.8 if starter.kind == "banyan" else 1.0)
 		node.material_override = world.single_material
 		add_child(node)
-		_starters.append({"node": node, "cells": starter.cells})
+		_starters.append({"node": node, "cells": starter.cells, "at": starter.at, "reach": 0.9 if starter.kind == "banyan" else 0.3})
 	_builder = get_node_or_null("../Builder")
 	_camera = get_node_or_null("../View/Camera")
 	_sun = get_node_or_null("../Sun")
@@ -115,6 +118,11 @@ func _ready() -> void:
 
 ## The Ground plane is the edit-mode grid; it shares the painted track and paddies.
 func _attach_ground() -> void:
+	# The Builder makes its terrain in its own _ready, which may run after ours.
+	if _builder != null and _land == null:
+		_land = _builder.get("terrain") as CityTerrain
+		if _land != null:
+			_land.changed.connect(_on_terrain_changed)
 	var ground := get_node_or_null("../Ground") as MeshInstance3D
 	if ground == null:
 		return
@@ -150,7 +158,15 @@ func _on_sibling_changed(node: Node, leaving: bool = false) -> void:
 		refresh_starters.call_deferred()
 
 
+## Starters sit on brushable land: they follow it live, at most once per frame.
+func _on_terrain_changed(_rect: Rect2i) -> void:
+	_starters_dirty = true
+
+
 func _process(_delta: float) -> void:
+	if _starters_dirty:
+		_starters_dirty = false
+		refresh_starters()
 	if _camera != null:
 		var zoom: float = _camera.position.z
 		if absf(zoom - _zoom) > 0.25:
@@ -162,6 +178,9 @@ func _process(_delta: float) -> void:
 		var world: Dictionary = _world()
 		(world.sway_material as ShaderMaterial).set_shader_parameter("sway", 0.0 if reduced else 1.0)
 		(world.water_material as ShaderMaterial).set_shader_parameter("flow", 0.0 if reduced else 1.0)
+		if _land != null:
+			# Lakes ripple like the river and rest with it.
+			_land.lake_material.set_shader_parameter("flow", 0.0 if reduced else 1.0)
 
 
 ## Fog and shadow range follow the camera distance so the city stays crisp at every
@@ -193,7 +212,25 @@ func refresh_starters() -> void:
 					or (previewing and _builder.selected_cell == key):
 				free = false
 				break
-		(starter.node as Node3D).visible = free
+		var node: Node3D = starter.node
+		if _land != null:
+			var at: Vector2 = starter.at
+			var reach: float = starter.reach
+			# Rest on the lowest of the centre and a ring around the foot, so a prop on a
+			# slope sinks its uphill side a hair rather than floating its downhill side.
+			var low: float = _land.height_at(at.x, at.y)
+			for offset: Vector2 in [Vector2(reach, 0.0), Vector2(-reach, 0.0), Vector2(0.0, reach), Vector2(0.0, -reach)]:
+				low = minf(low, _land.height_at(at.x + offset.x, at.y + offset.y))
+			node.position.y = low - 0.02
+			for cell: Vector2i in starter.cells:
+				if _land.is_water_cell(cell):
+					free = false
+					break
+			if _land.is_underwater(at.x, at.y):
+				free = false
+		else:
+			node.position.y = -0.02
+		node.visible = free
 
 
 static func river_x(z: float) -> float:
