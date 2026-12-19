@@ -172,8 +172,7 @@ void fragment() {
 		}
 		if (displaced) {
 			// Sculpted land, read from the default camera: hills stay grassy (a touch
-			// deeper green up high, slopes faintly shaded), tea grows in contour rows on
-			// high gentle hills, only real banks show earth or rock, and sand rings the
+			// deeper green up high, slopes faintly shaded), only real banks show earth or rock, and sand rings the
 			// water - wet and dark at the waterline, pale just above.
 			vec3 n = normalize(land_normal);
 			float slope = 1.0 - clamp(n.y, 0.0, 1.0);
@@ -181,23 +180,6 @@ void fragment() {
 			vec3 hill_grass = mix(lin(vec3(0.38, 0.59, 0.29)), lin(vec3(0.32, 0.52, 0.30)), smoothstep(2.0, 6.5, land_height));
 			inside = mix(inside, hill_grass * (0.95 + 0.08 * fine), hill * 0.55);
 			inside *= 1.0 - smoothstep(0.06, 0.34, slope) * 0.07;
-			if (land_height > 1.0) {
-				// Contour rows: about four per metre of height, so they sit 0.5-1 m apart on
-				// a hillside. They fade out where they would get finer than a few pixels
-				// (no shimmer) and on flat tops or steep sides (no wide bands).
-				float u = land_height * 4.0 + broad * 1.5;
-				float fw = height_px * 4.0;
-				float gentle = smoothstep(0.02, 0.06, slope) * (1.0 - smoothstep(0.2, 0.3, slope));
-				float tea_patch = smoothstep(0.42, 0.58, noise(p * 0.16 + 21.0)) * smoothstep(1.0, 2.0, land_height);
-				float amount = gentle * tea_patch * (1.0 - smoothstep(0.22, 0.5, fw));
-				if (amount > 0.001) {
-					float s = fract(u);
-					float soft = fw + 0.06;
-					float bush = smoothstep(0.08, 0.08 + soft, s) * (1.0 - smoothstep(0.7 - soft, 0.7, s));
-					vec3 tea = mix(lin(vec3(0.56, 0.62, 0.36)), lin(vec3(0.27, 0.50, 0.22)) * (0.88 + 0.22 * noise(p * 6.0)), bush);
-					inside = mix(inside, tea, amount * 0.85);
-				}
-			}
 			// Earth only on real banks (steeper than about 50 degrees), ragged at the edge.
 			float cliff = smoothstep(0.36, 0.5, slope + (fine - 0.5) * 0.12);
 			if (cliff > 0.001) {

@@ -18,9 +18,9 @@ const NAMES: Dictionary = {
 	"road-straight": "Đường thẳng", "road-straight-lightposts": "Đường có đèn",
 	"road-corner": "Đường góc", "road-split": "Ngã ba", "road-intersection": "Ngã tư",
 	"pavement": "Quảng trường", "pavement-fountain": "Đài phun nước",
-	"building-small-a": "Nhà phố A", "building-small-b": "Nhà phố B",
-	"building-small-c": "Nhà phố C", "building-small-d": "Nhà phố D",
-	"building-garage": "Cửa hàng", "grass": "Thảm cỏ",
+	"building-small-a": "Nhà vườn", "building-small-b": "Nhà song lập",
+	"building-small-c": "Nhà liền kề", "building-small-d": "Chung cư",
+	"building-garage": "Cửa hàng góc phố", "grass": "Thảm cỏ",
 	"grass-trees": "Vườn cây", "grass-trees-tall": "Cây cao",
 	"service-power": "Trạm điện", "service-water": "Trạm nước",
 }

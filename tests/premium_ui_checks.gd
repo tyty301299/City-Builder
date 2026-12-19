@@ -293,10 +293,15 @@ func _photo(game: Node3D, tree: SceneTree) -> void:
 	var sky_script := GDScript.new()
 	sky_script.source_code = "extends Node\nvar hour: float = 10.0\nvar auto_cycle: bool = true\nvar weather: String = \"clear\"\nfunc set_hour(h: float) -> void:\n\thour = h\nfunc set_weather(kind: String) -> void:\n\tweather = kind\nfunc night_amount() -> float:\n\treturn 0.0\n"
 	sky_script.reload()
-	var sky := Node.new()
-	sky.set_script(sky_script)
-	sky.name = "Daylight"
-	game.add_child(sky)
+	# The real sky (CityDaylight) when the game has one; otherwise the stand-in.
+	var sky: Node = game.get_node_or_null("Daylight")
+	var stand_in: bool = sky == null
+	if stand_in:
+		sky = Node.new()
+		sky.set_script(sky_script)
+		sky.name = "Daylight"
+		game.add_child(sky)
+	var before_sky: Dictionary = {"hour": float(sky.get("hour")), "weather": str(sky.get("weather")), "auto": bool(sky.get("auto_cycle"))}
 	var camera: Dictionary = {"position": view.camera_position, "rotation": view.camera_rotation, "zoom": view.zoom}
 	game._action("photo")
 	_check.call(hud.is_photo() and hud._photo_layer.visible and not hud._dock_panel.visible and not hud._mission_button.visible, "photo mode hides the HUD and shows its own controls")
@@ -319,11 +324,12 @@ func _photo(game: Node3D, tree: SceneTree) -> void:
 	game._action("photo_exit")
 	_check.call(not hud.is_photo() and hud._safe.visible and hud._dock_panel.visible and b.input_enabled and b.life._markers.visible, "leaving photo mode restores the HUD and input")
 	_check.call(view.camera_rotation == camera.rotation and view.camera_position == camera.position and is_equal_approx(view.zoom, camera.zoom), "leaving photo mode restores the camera")
-	_check.call(is_equal_approx(float(sky.get("hour")), 10.0) and str(sky.get("weather")) == "clear" and bool(sky.get("auto_cycle")), "leaving photo mode restores the sky")
+	_check.call(absf(float(sky.get("hour")) - float(before_sky.hour)) < 0.01 and str(sky.get("weather")) == str(before_sky.weather) and bool(sky.get("auto_cycle")) == bool(before_sky.auto), "leaving photo mode restores the sky")
 	await tree.create_timer(0.5).timeout
 	_check.call(is_equal_approx(hud._safe.modulate.a, 1.0), "the HUD fades fully back in")
-	game.remove_child(sky)
-	sky.free()
+	if stand_in:
+		game.remove_child(sky)
+		sky.free()
 
 
 func _settings(game: Node3D) -> void:
