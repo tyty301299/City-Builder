@@ -132,9 +132,9 @@ func _show_menu_city() -> void:
 	var sample := load("res://sample map/map.res") as DataMap
 	if sample == null:
 		return
+	# Cells only (no library): the structures view draws them on the land, like the city.
 	_showcase = GridMap.new()
 	_showcase.name = "MenuShowcase"
-	_showcase.mesh_library = builder.gridmap.mesh_library
 	_showcase.cell_size = builder.gridmap.cell_size
 	_showcase.cell_center_x = false
 	_showcase.cell_center_y = false
@@ -143,6 +143,15 @@ func _show_menu_city() -> void:
 	for cell: DataStructure in sample.structures:
 		if cell.structure >= 0 and cell.structure < builder.structures.size() and BuildRules.contains(cell.position):
 			_showcase.set_cell_item(Vector3i(cell.position.x, 0, cell.position.y), cell.structure, cell.orientation)
+	var roads: Array[int] = []
+	for item: int in range(builder.structures.size()):
+		if builder.structures[item].kind == CityEconomy.ROAD:
+			roads.append(item)
+	var drawing := CityStructuresView.new()
+	drawing.manage_decks = false
+	_showcase.add_child(drawing)
+	drawing.configure(_showcase, builder.terrain, builder.gridmap.mesh_library, roads)
+	drawing.sync()
 	_showcase.add_child(CityLife.backdrop(sample, builder.structures, builder.gridmap.mesh_library, builder.feedback.reduced_motion))
 	view.frame_cells(_showcase.get_used_cells(), true)
 

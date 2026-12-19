@@ -30,6 +30,8 @@ var _save_debounce: Timer
 var feedback: CityFeedback
 var life: CityLife
 var terrain: CityTerrain
+## Draws the GridMap's cells standing on the sculpted land (the GridMap itself is hidden).
+var structures_view: CityStructuresView
 var _pin_key: int = 0
 var road_cells: Array[Vector2i] = []
 var road_anchor := Vector2i.ZERO
@@ -37,6 +39,7 @@ var road_horizontal_first: bool = true
 var _road_end := Vector2i.ZERO
 var _road_started: bool = false
 var _road_ghosts: Array[MeshInstance3D] = []
+var _road_ghost_key: String = ""
 var _road_material := StandardMaterial3D.new()
 var _move_source := Vector3i.ZERO
 var _move_item: int = -1
@@ -62,6 +65,15 @@ func _ready() -> void:
 	gridmap.mesh_library = library
 	terrain = CityTerrain.new()
 	add_child(terrain)
+	# The GridMap stays the data model at y = 0; this view draws it on the land.
+	var road_items: Array[int] = []
+	for item: int in range(structures.size()):
+		if structures[item].kind == CityEconomy.ROAD:
+			road_items.append(item)
+	structures_view = CityStructuresView.new()
+	add_child(structures_view)
+	structures_view.configure(gridmap, terrain, library, road_items)
+	gridmap.visible = false
 	_update_preview()
 	var timer := Timer.new()
 	timer.wait_time = 20.0
@@ -240,6 +252,9 @@ func sync_terrain_pins(force: bool = false) -> void:
 	for cell: Vector3i in used:
 		cells.append(Vector2i(cell.x, cell.z))
 	terrain.set_pins(cells, float(CityDevelopment.plot_size(map.plot_tier)) / 2.0)
+	# Cells set straight on the GridMap (fixtures, reviews) still reach the drawing.
+	if structures_view != null:
+		structures_view.sync()
 
 
 func rotate_selection() -> void:
@@ -281,7 +296,8 @@ func selection_error() -> String:
 			return "Vị trí nằm ngoài khu đất."
 		if not CityDevelopment.owns(map, Vector2i(selected_cell.x, selected_cell.z)):
 			return "Ô đất này chưa được mở. Chọn Đất để xem mở rộng."
-		return BuildRules.placement_error(Vector2i(selected_cell.x, selected_cell.z), gridmap.get_cell_item(selected_cell) != -1, map.cash, 0)
+		var move_error: String = BuildRules.placement_error(Vector2i(selected_cell.x, selected_cell.z), gridmap.get_cell_item(selected_cell) != -1, map.cash, 0)
+		return move_error if not move_error.is_empty() else site_error(Vector2i(selected_cell.x, selected_cell.z), _move_item)
 	if not has_selection:
 		return "Chạm một ô đất để chọn vị trí."
 	if not BuildRules.contains(Vector2i(selected_cell.x, selected_cell.z)):
@@ -294,7 +310,56 @@ func selection_error() -> String:
 		return "Chọn công trình muốn bán." if gridmap.get_cell_item(selected_cell) == -1 else ""
 	if not map.is_creative() and map.peak_population < structures[index].unlock_population:
 		return "Mở khóa khi thành phố có %d cư dân." % structures[index].unlock_population
-	return BuildRules.placement_error(Vector2i(selected_cell.x, selected_cell.z), gridmap.get_cell_item(selected_cell) != -1, map.cash, 0 if map.is_creative() else structures[index].price)
+	var error: String = BuildRules.placement_error(Vector2i(selected_cell.x, selected_cell.z), gridmap.get_cell_item(selected_cell) != -1, map.cash, 0 if map.is_creative() else structures[index].price)
+	return error if not error.is_empty() else site_error(Vector2i(selected_cell.x, selected_cell.z), index)
+
+
+## Why the land itself refuses `item` on `cell` (water, a cliff against a built
+## neighbour), or "". Roads never refuse: they cut, fill or bridge.
+func site_error(cell: Vector2i, item: int) -> String:
+	if item < 0 or item >= structures.size() or structures[item].kind == CityEconomy.ROAD:
+		return ""
+	return str(CityGroundworks.pad_plan(terrain, cell, _built_cells(cell)).error)
+
+
+## The built side neighbours of `cell` (all a pad needs to know).
+func _built_cells(cell: Vector2i) -> Dictionary:
+	var built: Dictionary = {}
+	for side: Vector2i in CityGroundworks.SIDES:
+		if gridmap.get_cell_item(Vector3i(cell.x + side.x, 0, cell.y + side.y)) != -1:
+			built[cell + side] = true
+	return built
+
+
+func _road_cells_built() -> Dictionary:
+	var roads: Dictionary = {}
+	for position: Vector3i in gridmap.get_used_cells():
+		if structures[gridmap.get_cell_item(position)].kind == CityEconomy.ROAD:
+			roads[Vector2i(position.x, position.z)] = true
+	return roads
+
+
+## Free earthworks just before `item` lands on `cell`: a levelled pad for buildings,
+## a one-cell road patch (or bridge) for road tiles. Flat land is left untouched.
+func _prepare_ground(cell: Vector2i, item: int) -> void:
+	sync_terrain_pins()
+	if structures[item].kind == CityEconomy.ROAD:
+		var single: Array[Vector2i] = [cell]
+		CityGroundworks.shape_road(terrain, CityGroundworks.plan_road(terrain, single, _road_cells_built()))
+	else:
+		CityGroundworks.level_pad(terrain, cell, float(CityGroundworks.pad_plan(terrain, cell, _built_cells(cell)).height))
+
+
+## Height the selector and its ghost sit at: the structure already there, else the
+## pad a building would get (never below the land, never under water).
+func _ground_y(cell: Vector3i) -> float:
+	var key := Vector2i(cell.x, cell.z)
+	if not BuildRules.contains(key):
+		return 0.0
+	if gridmap.get_cell_item(cell) != -1 and mode != Mode.MOVE:
+		return structures_view.cell_y(key)
+	var pad: Dictionary = CityGroundworks.pad_plan(terrain, key, _built_cells(key))
+	return maxf(float(pad.height), terrain.cell_range(key).y)
 
 
 func confirm_selection() -> void:
@@ -328,12 +393,15 @@ func confirm_selection() -> void:
 	elif mode == Mode.ROAD:
 		var plan: Dictionary = road_plan()
 		map.cash -= int(plan.cost)
+		sync_terrain_pins()
+		CityGroundworks.shape_road(terrain, CityGroundworks.plan_road(terrain, road_cells, _road_cells_built()))
 		for update: Dictionary in plan.updates:
 			gridmap.set_cell_item(Vector3i(update.cell.x, 0, update.cell.y), int(update.item), gridmap.get_orthogonal_index_from_basis(Basis(Vector3.UP, float(update.turn) * PI / 2.0)))
 		notice.emit("Đã xây miễn phí %d ô đường" % plan.new_cells.size() if map.is_creative() else "Đã xây %d ô đường · -$%d" % [plan.new_cells.size(), plan.cost])
 		clear_road_preview()
 		Audio.play("sounds/placement-a.ogg", -20)
 	elif mode == Mode.MOVE:
+		_prepare_ground(Vector2i(selected_cell.x, selected_cell.z), _move_item)
 		gridmap.set_cell_item(selected_cell, _move_item, gridmap.get_orthogonal_index_from_basis(selector.basis))
 		gridmap.set_cell_item(_move_source, GridMap.INVALID_CELL_ITEM)
 		feedback.placed(Vector2i(selected_cell.x, selected_cell.z))
@@ -352,10 +420,14 @@ func confirm_selection() -> void:
 	else:
 		var price: int = 0 if map.is_creative() else structures[index].price
 		map.cash -= price
+		_prepare_ground(Vector2i(selected_cell.x, selected_cell.z), index)
 		gridmap.set_cell_item(selected_cell, index, gridmap.get_orthogonal_index_from_basis(selector.basis))
 		Audio.play("sounds/placement-a.ogg, sounds/placement-b.ogg", -20)
 		feedback.placed(Vector2i(selected_cell.x, selected_cell.z))
 		notice.emit("Đã xây công trình · Miễn phí" if map.is_creative() else "Đã xây công trình · -$%d" % price)
+	# Demolished cells unpin (the land stays as it is) and lose any bridge deck.
+	sync_terrain_pins()
+	structures_view.sync()
 	_mark_dirty()
 	_rebuild_economy()
 	_advance_progress(false)
@@ -469,6 +541,7 @@ func clear_road_preview() -> void:
 	road_cells.clear()
 	_road_started = false
 	has_selection = false
+	_road_ghost_key = ""
 	for ghost: MeshInstance3D in _road_ghosts:
 		ghost.hide()
 	selection_changed.emit()
@@ -481,6 +554,7 @@ func _clear_edit_preview() -> void:
 	_upgrade_source = -1
 	_upgrade_target = -1
 	_expansion_tier = -1
+	_road_ghost_key = ""
 	for ghost: MeshInstance3D in _road_ghosts:
 		ghost.hide()
 
@@ -493,21 +567,46 @@ func _update_road_preview() -> void:
 	if updates.is_empty():
 		for cell: Vector2i in road_cells:
 			updates.append({"cell": cell, "item": 0, "turn": 0})
-	for i: int in range(updates.size()):
-		if i >= _road_ghosts.size():
-			var ghost := MeshInstance3D.new()
-			ghost.material_override = _road_material
-			ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(ghost)
-			_road_ghosts.append(ghost)
-		var update: Dictionary = updates[i]
-		var ghost: MeshInstance3D = _road_ghosts[i]
-		ghost.mesh = gridmap.mesh_library.get_item_mesh(int(update.item))
-		ghost.position = Vector3(update.cell.x, 0.08, update.cell.y)
-		ghost.rotation.y = float(update.turn) * PI / 2.0
-		ghost.show()
-	for i: int in range(updates.size(), _road_ghosts.size()):
-		_road_ghosts[i].hide()
+	if _road_ghosts.is_empty():
+		var created := MeshInstance3D.new()
+		created.name = "RoadGhost"
+		created.material_override = _road_material
+		created.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(created)
+		_road_ghosts.append(created)
+	var ghost: MeshInstance3D = _road_ghosts[0]
+	var key: String = "%s|%s" % [updates, road_cells]
+	if key != _road_ghost_key:
+		_road_ghost_key = key
+		ghost.mesh = _road_ghost_mesh(updates)
+	ghost.visible = ghost.mesh != null
+
+
+## One mesh for the whole route preview: every tile bent onto the planned road
+## surface (or a bridge deck), lifted wherever the land is still higher, so the
+## ghost reads as one continuous ribbon that never hides inside a hill.
+func _road_ghost_mesh(updates: Array) -> Mesh:
+	var works: Dictionary = CityGroundworks.plan_road(terrain, road_cells, _road_cells_built())
+	var target: Dictionary = CityMeshBaker.new_target()
+	for update: Dictionary in updates:
+		var cell: Vector2i = update.cell
+		var corners: PackedFloat32Array
+		if works.bridges.has(cell):
+			var deck: float = float(works.bridges[cell])
+			corners = PackedFloat32Array([deck, deck, deck, deck])
+		elif works.corners.has(cell):
+			corners = (works.corners[cell] as PackedFloat32Array).duplicate()
+			var land: PackedFloat32Array = terrain.cell_corners(cell)
+			for k: int in range(4):
+				corners[k] = maxf(corners[k], land[k])
+		else:
+			corners = structures_view.corners(cell)
+		for k: int in range(4):
+			corners[k] += 0.08
+		var mesh: Mesh = gridmap.mesh_library.get_item_mesh(int(update.item))
+		for entry: Dictionary in CityMeshBaker.oriented_surfaces(mesh, Basis(Vector3.UP, float(update.turn) * PI / 2.0), CityMeshBaker.is_twisted(corners)):
+			CityMeshBaker.append_deformed(target, entry, cell.x, cell.y, corners)
+	return CityMeshBaker.commit(target)
 
 
 func snapshot() -> DataMap:
@@ -633,6 +732,7 @@ func _apply_map(loaded: DataMap) -> void:
 		gridmap.set_cell_item(Vector3i(cell.position.x, 0, cell.position.y), cell.structure, cell.orientation)
 	terrain.load_heights(loaded.terrain_heights, loaded.water_level)
 	sync_terrain_pins(true)
+	structures_view.sync()
 	_dirty = false
 	_save_debounce.stop()
 	_elapsed = 0.0
@@ -663,6 +763,7 @@ func _update_preview() -> void:
 
 
 func _update_selector() -> void:
+	selector.position.y = _ground_y(selected_cell)
 	selector.visible = mode in [Mode.BUILD, Mode.DEMOLISH, Mode.MOVE, Mode.UPGRADE] and has_selection
 	selector_container.visible = mode in [Mode.BUILD, Mode.MOVE, Mode.UPGRADE]
 	if mode == Mode.ROAD:

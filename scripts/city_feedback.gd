@@ -16,6 +16,8 @@ static var motion_reduced: bool = false
 static var _shared: Dictionary = {}
 
 var gridmap: GridMap
+## Draws the cells on the land; effects stand at its heights and hide what they replace.
+var structures_view: CityStructuresView
 var reduced_motion: bool = false:
 	set(value):
 		reduced_motion = value
@@ -32,6 +34,8 @@ func _ready() -> void:
 	add_child(_effects)
 	if gridmap == null and get_parent() != null and "gridmap" in get_parent():
 		gridmap = get_parent().gridmap
+	if structures_view == null and get_parent() != null and "structures_view" in get_parent():
+		structures_view = get_parent().structures_view
 
 
 func set_animation_active(enabled: bool) -> void:
@@ -54,6 +58,8 @@ func clear_effects() -> void:
 	_tweens.clear()
 	for child: Node in _effects.get_children():
 		child.queue_free()
+	if structures_view != null:
+		structures_view.clear_hidden()
 	_coverage_key = ""
 	_coverage.hide()
 
@@ -120,7 +126,7 @@ func show_coverage(cell: Vector2i, homes: Array[Vector2i], enabled: bool) -> voi
 			mesh.size = Vector3(0.94, 0.012, 0.94)
 			box.mesh = mesh
 			box.material_override = _material(Color(0.24, 0.72, 0.48, 0.48 if homes.has(point) else 0.14))
-			box.position = Vector3(point.x, 0.085, point.y)
+			box.transform = _ground_tile(point, 0.085)
 			box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_coverage.add_child(box)
 
@@ -143,6 +149,9 @@ func _pop(cell: Vector2i) -> void:
 	if tween == null:
 		proxy.queue_free()
 		return
+	# The real building hides while its copy springs, so the squash reads.
+	if structures_view != null:
+		structures_view.set_cell_hidden(cell, true)
 	# A warm flash shell over the springing copy makes the new building read instantly.
 	var flash := MeshInstance3D.new()
 	flash.mesh = proxy.mesh
@@ -156,17 +165,57 @@ func _pop(cell: Vector2i) -> void:
 	tween.set_parallel(true)
 	tween.tween_method(_spring.bind(proxy, base), 0.0, 1.0, POP_SECONDS)
 	tween.tween_property(glow, "albedo_color:a", 0.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.chain().tween_callback(proxy.queue_free)
+	tween.chain().tween_callback(_land.bind(proxy, cell))
 
 
-## Same mesh and materials as the GridMap cell, drawn on top while it springs.
+func _land(proxy: MeshInstance3D, cell: Vector2i) -> void:
+	if structures_view != null:
+		structures_view.set_cell_hidden(cell, false)
+	proxy.queue_free()
+
+
+## Same mesh and materials as the drawn cell, at its height on the land.
+## Road tiles come bent to their slope, so they need no extra rotation.
 func _proxy(item: int, basis: Basis, cell: Vector2i) -> MeshInstance3D:
 	var proxy := MeshInstance3D.new()
 	proxy.mesh = gridmap.mesh_library.get_item_mesh(item)
 	proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	proxy.transform = Transform3D(basis, Vector3(cell.x, 0.0, cell.y))
+	var y: float = _ground(cell)
+	if structures_view != null and structures_view.is_road(cell):
+		var bent: Mesh = structures_view.cell_mesh(cell)
+		if bent != null:
+			proxy.mesh = bent
+			basis = Basis()
+	proxy.transform = Transform3D(basis, Vector3(cell.x, y, cell.y))
 	_effects.add_child(proxy)
 	return proxy
+
+
+## Height of the ground (or the structure's pad) on a cell.
+func _ground(cell: Vector2i) -> float:
+	if structures_view == null or structures_view.terrain == null:
+		return 0.0
+	if not BuildRules.contains(cell):
+		return 0.0
+	return structures_view.cell_y(cell)
+
+
+## A flat marker tile lying on the cell's ground, tilted with a slope or road.
+func _ground_tile(cell: Vector2i, lift: float) -> Transform3D:
+	if structures_view == null or structures_view.terrain == null or not BuildRules.contains(cell):
+		return Transform3D(Basis(), Vector3(cell.x, lift, cell.y))
+	var terrain: CityTerrain = structures_view.terrain
+	var corners: PackedFloat32Array
+	if structures_view.is_road(cell):
+		corners = structures_view.corners(cell)
+	elif gridmap != null and gridmap.get_cell_item(Vector3i(cell.x, 0, cell.y)) != -1:
+		var pad: float = structures_view.cell_y(cell)
+		corners = PackedFloat32Array([pad, pad, pad, pad])
+	else:
+		corners = terrain.cell_corners(cell)
+		for k: int in range(4):
+			corners[k] = maxf(corners[k], terrain.water_level)
+	return CityGroundworks.tile_transform(cell, corners, Basis(), lift)
 
 
 ## Small anticipation swell, then a quick ease-in collapse into the dust.
@@ -177,8 +226,8 @@ static func _shrink(t: float, proxy: MeshInstance3D, base: Basis) -> void:
 
 
 ## Punch-in then damped squash-and-stretch: lands oversized and tall (covering the
-## real cell), squashes wide, settles. The GridMap cell itself cannot be hidden
-## without touching saved state, so the copy always starts at or above full size.
+## real cell), squashes wide, settles. The drawn building hides meanwhile (only the
+## drawing, never the saved cell); the copy still starts at or above full size.
 static func _spring(t: float, proxy: MeshInstance3D, base: Basis) -> void:
 	var height: float = 1.0 + 0.3 * exp(-4.5 * t) * cos(TAU * 1.4 * t)
 	var width: float = 1.0 + 0.16 * exp(-6.0 * t) - 0.5 * (height - 1.0) * (1.0 - exp(-12.0 * t))
@@ -189,7 +238,7 @@ func _dust(cell: Vector2i, amount: int, radius: float) -> void:
 	var particles: CPUParticles3D = _particles(amount, 0.8, _shared_mesh("puff"))
 	if particles == null:
 		return
-	particles.position = Vector3(cell.x, 0.1, cell.y)
+	particles.position = Vector3(cell.x, _ground(cell) + 0.1, cell.y)
 	particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
 	particles.emission_ring_axis = Vector3.UP
 	particles.emission_ring_radius = radius
@@ -218,7 +267,7 @@ func _sparkle(cell: Vector2i) -> void:
 		return
 	var top: float = _top(cell)
 	# A ring hugging the walls so the twinkles are not hidden inside the building.
-	particles.position = Vector3(cell.x, top * 0.5, cell.y)
+	particles.position = Vector3(cell.x, _ground(cell) + top * 0.5, cell.y)
 	particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
 	particles.emission_ring_axis = Vector3.UP
 	particles.emission_ring_radius = 0.62
@@ -241,7 +290,7 @@ func _confetti(cell: Vector2i) -> void:
 	var particles: CPUParticles3D = _particles(22, 1.3, _shared_mesh("spark"))
 	if particles == null:
 		return
-	particles.position = Vector3(cell.x, _top(cell) + 0.05, cell.y)
+	particles.position = Vector3(cell.x, _ground(cell) + _top(cell) + 0.05, cell.y)
 	particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	particles.emission_sphere_radius = 0.15
 	particles.direction = Vector3.UP

@@ -3,6 +3,9 @@ extends RefCounted
 
 const MIN_CELL: int = -16
 const MAX_CELL: int = 15
+## Land refusals (see CityGroundworks.pad_plan); roads never refuse, they bridge.
+const WATER_ERROR := "Ô này là mặt nước. Hãy chọn ô đất khô."
+const CLIFF_ERROR := "Chênh quá cao so với công trình bên cạnh. Hãy chọn ô khác."
 
 
 static func contains(cell: Vector2i) -> bool:
