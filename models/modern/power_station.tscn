@@ -2,7 +2,7 @@
 
 [ext_resource type="ArrayMesh" path="res://models/modern/power_station.res" id="1_ba4e8"]
 
-[node name="PowerStation" type="Node3D" unique_id=488272386]
+[node name="PowerStation" type="Node3D" unique_id=1984136577]
 
-[node name="Mesh" type="MeshInstance3D" parent="." unique_id=1802805659]
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=1835999245]
 mesh = ExtResource("1_ba4e8")

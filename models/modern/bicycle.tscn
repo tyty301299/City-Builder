@@ -91,56 +91,56 @@ albedo_color = Color(0.8862745, 0.2509804, 0.18431373, 1)
 material = SubResource("StandardMaterial3D_jqlmn")
 size = Vector3(0.012, 0.012, 0.006)
 
-[node name="Bicycle" type="Node3D" unique_id=501493064]
+[node name="Bicycle" type="Node3D" unique_id=955039905]
 
-[node name="Wheel" type="MeshInstance3D" parent="." unique_id=1134020838]
+[node name="Wheel" type="MeshInstance3D" parent="." unique_id=1628966238]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0, 0.036, 0.055)
 mesh = SubResource("CylinderMesh_r4djh")
 
-[node name="@MeshInstance3D@27" type="MeshInstance3D" parent="." unique_id=623625650]
+[node name="@MeshInstance3D@27" type="MeshInstance3D" parent="." unique_id=1404187205]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0, 0.036, -0.055)
 mesh = SubResource("CylinderMesh_btl2k")
 
-[node name="PaintFrame" type="MeshInstance3D" parent="." unique_id=223697342]
+[node name="PaintFrame" type="MeshInstance3D" parent="." unique_id=1286560589]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, 0)
 mesh = SubResource("BoxMesh_uojq5")
 
-[node name="PaintFork" type="MeshInstance3D" parent="." unique_id=1923279654]
+[node name="PaintFork" type="MeshInstance3D" parent="." unique_id=629318787]
 transform = Transform3D(1, 0, 0, 0, 0.9553365, -0.29552022, 0, 0.29552022, 0.9553365, 0, 0.07, 0.05)
 mesh = SubResource("BoxMesh_4wyb8")
 
-[node name="Bar" type="MeshInstance3D" parent="." unique_id=1389425403]
+[node name="Bar" type="MeshInstance3D" parent="." unique_id=620795869]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.105, 0.055)
 mesh = SubResource("BoxMesh_bep5b")
 
-[node name="LegsRider" type="MeshInstance3D" parent="." unique_id=1952445705]
+[node name="LegsRider" type="MeshInstance3D" parent="." unique_id=1241673305]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, -0.015)
 mesh = SubResource("BoxMesh_8s8fb")
 
-[node name="ShirtTorso" type="MeshInstance3D" parent="." unique_id=1258716563]
+[node name="ShirtTorso" type="MeshInstance3D" parent="." unique_id=230411875]
 transform = Transform3D(1, 0, 0, 0, 0.9393727, -0.3428978, 0, 0.3428978, 0.9393727, 0, 0.14, -0.005)
 mesh = SubResource("BoxMesh_06kuu")
 
-[node name="ShirtArmLeft" type="MeshInstance3D" parent="." unique_id=474756386]
+[node name="ShirtArmLeft" type="MeshInstance3D" parent="." unique_id=1209681356]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.03, 0.135, 0.03)
 mesh = SubResource("BoxMesh_s28k6")
 
-[node name="ShirtArmRight" type="MeshInstance3D" parent="." unique_id=1009230061]
+[node name="ShirtArmRight" type="MeshInstance3D" parent="." unique_id=66098839]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.03, 0.135, 0.03)
 mesh = SubResource("BoxMesh_iscb6")
 
-[node name="Head" type="MeshInstance3D" parent="." unique_id=893485387]
+[node name="Head" type="MeshInstance3D" parent="." unique_id=863470780]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0.015)
 mesh = SubResource("SphereMesh_qom15")
 
-[node name="Helmet" type="MeshInstance3D" parent="." unique_id=2080574248]
+[node name="Helmet" type="MeshInstance3D" parent="." unique_id=1876471957]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.205, 0.012)
 mesh = SubResource("SphereMesh_qefki")
 
-[node name="LampFront" type="MeshInstance3D" parent="." unique_id=881755624]
+[node name="LampFront" type="MeshInstance3D" parent="." unique_id=463876243]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.095, 0.064)
 mesh = SubResource("BoxMesh_4upnq")
 
-[node name="TailLight" type="MeshInstance3D" parent="." unique_id=1648115433]
+[node name="TailLight" type="MeshInstance3D" parent="." unique_id=123761417]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, -0.064)
 mesh = SubResource("BoxMesh_klvr5")

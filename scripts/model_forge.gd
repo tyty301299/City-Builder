@@ -339,7 +339,7 @@ func _house_a() -> Kit:
 	k.group = 0
 	# Weatherboard lines catch the light on the front.
 	for y: float in [0.13, 0.19, 0.25]:
-		k.box(Vector3(-0.322, y, 0.139), Vector3(0.262, y + 0.006, 0.146), CREAM)
+		k.box(Vector3(-0.322, y, 0.139), Vector3(0.262, y + 0.006, 0.144), CREAM)
 	k.group = AUS_ROOF
 	k.hip_roof(-0.37, 0.31, -0.35, 0.19, 0.33, 0.18, RED)
 	# Veranda: deck, posts, rail and a skillion roof.
@@ -626,9 +626,9 @@ func _power_station() -> Kit:
 	# Solar rows on the west half.
 	for row: int in range(3):
 		var z: float = -0.4 + row * 0.18
-		k.box(Vector3(-0.44, 0.03, z + 0.02), Vector3(-0.43, 0.08, z + 0.03), STEEL)
-		k.box(Vector3(-0.07, 0.03, z + 0.02), Vector3(-0.06, 0.08, z + 0.03), STEEL)
-		k.extrude_x([Vector2(z, 0.06), Vector2(z + 0.13, 0.12), Vector2(z + 0.13, 0.13), Vector2(z, 0.07)], -0.45, -0.05, SOLAR, true, METAL)
+		k.box(Vector3(-0.44, 0.03, z + 0.02), Vector3(-0.43, 0.12, z + 0.03), STEEL)
+		k.box(Vector3(-0.07, 0.03, z + 0.02), Vector3(-0.06, 0.12, z + 0.03), STEEL)
+		k.extrude_x([Vector2(z, 0.13), Vector2(z + 0.15, 0.06), Vector2(z + 0.15, 0.07), Vector2(z, 0.14)], -0.45, -0.05, SOLAR, true, METAL)
 	# Transformers with fins and insulators.
 	for x: float in [0.1, 0.3]:
 		k.box(Vector3(x - 0.07, 0.03, -0.14), Vector3(x + 0.07, 0.16, 0.0), STEEL, Color("9eaab6"))

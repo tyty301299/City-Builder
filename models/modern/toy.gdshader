@@ -53,10 +53,10 @@ void vertex() {
 		float roll = hash(vec2(UV.y * 91.7 + lot.x * 0.37, lot.y * 0.53 + UV.y * 17.3));
 		if (kind < 1.5) {
 			// Homes: about half the windows lit, warm.
-			glow = vec3(1.0, 0.6, 0.24) * step(0.48, roll) * (0.75 + 0.5 * roll);
+			glow = vec3(1.0, 0.55, 0.2) * step(0.48, roll) * (0.55 + 0.45 * roll);
 		} else if (kind < 2.5) {
 			// Shops: nearly all lit and brighter.
-			glow = vec3(1.0, 0.74, 0.4) * step(0.08, roll) * 1.7;
+			glow = vec3(1.0, 0.7, 0.36) * step(0.08, roll) * 1.4;
 		} else {
 			glow = to_linear(color) * 1.8;
 		}
