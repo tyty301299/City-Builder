@@ -99,6 +99,9 @@ static func make() -> Theme:
 		"TabButton": [Color(1, 1, 1, 0), Color(0.18, 0.54, 0.34, 0.08), GREEN, Color(0, 0, 0, 0), MUTED, MUTED, 18],
 		"CardButton": [Color("fffaf0"), Color("fff3dc"), MINT, LINE, INK, GREEN, 18],
 		"FlatButton": [Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(0, 0, 0, 0), INK, GREEN, 18],
+		# Chosen option in a small segmented choice (brush size, strength): mint with a green rim.
+		"ChoiceActive": [MINT, MINT, MINT, GREEN, GREEN_DARK, GREEN_DARK, 18],
+		"RoundActive": [MINT, MINT, MINT, GREEN, GREEN_DARK, GREEN_DARK, 40],
 	}
 	for type: String in looks:
 		var look: Array = looks[type]
@@ -106,10 +109,15 @@ static func make() -> Theme:
 			theme.set_type_variation(type, "Button")
 		var radius: int = int(look[6])
 		var flat: bool = type in ["DockButton", "DockActive", "TabButton", "FlatButton"]
-		var inset: float = 8.0 if type == "RoundButton" else (4.0 if type in ["DockButton", "DockActive", "TabButton"] else 0.0)
+		var inset: float = 8.0 if type in ["RoundButton", "RoundActive"] else (4.0 if type in ["DockButton", "DockActive", "TabButton"] else 0.0)
 		var lip: int = 0 if flat else 4
 		theme.set_stylebox("normal", type, face(look[0], radius, look[3], inset, lip))
 		theme.set_stylebox("hover", type, face(look[1], radius, look[3], inset, lip))
+		if type in ["ChoiceActive", "RoundActive"]:
+			for state: String in ["normal", "hover"]:
+				var chosen: StyleBoxFlat = theme.get_stylebox(state, type)
+				chosen.set_border_width_all(3)
+				chosen.border_width_bottom = 5
 		var pressed: StyleBoxFlat = face(look[2], radius, look[3], inset, 0 if flat else 2)
 		pressed.content_margin_top += 0 if flat else 2
 		if type == "CardButton":

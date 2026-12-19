@@ -17,6 +17,7 @@ var service_overlay: CityServiceOverlay
 var _project_map_id: int = 0
 var _project_complete: bool = false
 var _project_placement: bool = false
+var sculpt: CitySculpt
 
 
 func _ready() -> void:
@@ -55,6 +56,7 @@ func _ready() -> void:
 	view.road_started.connect(builder.road_stroke_started)
 	view.road_updated.connect(builder.road_stroke_updated)
 	view.road_canceled.connect(builder.clear_road_preview)
+	_setup_sculpt()
 	hud.structure_selected.connect(builder.select_structure)
 	hud.action_requested.connect(_action)
 	hud.scenic_changed.connect(_on_scenic_changed)
@@ -114,6 +116,14 @@ func _measure_simulator_frames(report: FileAccess) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if sculpt.active and not _menu_open:
+		if event.keycode == KEY_ESCAPE:
+			_action("sculpt_done")
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_Z and (event.ctrl_pressed or event.meta_pressed):
+			_action("sculpt_undo")
+			get_viewport().set_input_as_handled()
 		return
 	if not _menu_open:
 		return
@@ -179,8 +189,11 @@ func _refresh() -> void:
 	if builder.mode != builder.Mode.BUILD or builder.structures[builder.index].resource_path.get_file().get_basename() != CityNeighborhood.FOUNTAIN_ID:
 		_project_placement = false
 	view.road_drawing = builder.mode == builder.Mode.ROAD
-	view.plain_view = builder.mode == builder.Mode.VIEW
-	$Ground.visible = builder.mode != builder.Mode.VIEW
+	if sculpt.active and builder.mode != builder.Mode.VIEW:
+		_set_sculpt(false)
+	view.plain_view = builder.mode == builder.Mode.VIEW and not sculpt.active
+	view.sculpting = sculpt.active
+	$Ground.visible = builder.mode != builder.Mode.VIEW or sculpt.active
 	var expansion: Dictionary = CityDevelopment.expansion_plan(builder.map)
 	_plot_material.set_shader_parameter("owned_half", float(CityDevelopment.plot_size(builder.map.plot_tier)) / 2.0)
 	_plot_material.set_shader_parameter("preview_half", float(expansion.new_size if builder.mode == builder.Mode.EXPAND else CityDevelopment.plot_size(builder.map.plot_tier)) / 2.0)
@@ -236,6 +249,7 @@ func _refresh() -> void:
 
 func _open_menu() -> void:
 	_menu_open = true
+	_set_sculpt(false)
 	if _flat_simulator_menu:
 		get_viewport().disable_3d = true
 	hud.cancel_confirmation()
@@ -304,6 +318,9 @@ func _action(action: String) -> void:
 	if hud._dialog.visible and action != "menu":
 		return
 	if _story_open and action not in ["story_continue", "story_pause"]:
+		return
+	if action == "terrain" or action.begins_with("sculpt_"):
+		_sculpt_action(action)
 		return
 	if action.begins_with("growth_"):
 		_choose_growth(action.trim_prefix("growth_"))
@@ -526,3 +543,125 @@ func _notification(what: int) -> void:
 		if _started and not _menu_open:
 			builder._autosave()
 			_open_menu()
+
+
+# --- Terrain sculpting ---------------------------------------------------------------
+
+func _setup_sculpt() -> void:
+	sculpt = CitySculpt.new()
+	sculpt.name = "Sculpt"
+	add_child(sculpt)
+	sculpt.terrain = builder.terrain
+	sculpt.materials = [builder.terrain.land_material, _plot_material]
+	sculpt.screen_ground = builder.screen_ground
+	view.terrain = builder.terrain
+	view.sculpt_started.connect(func(at: Vector2) -> void: sculpt.begin_stroke(builder.screen_ground(at)))
+	view.sculpt_moved.connect(func(at: Vector2) -> void: sculpt.move_stroke(builder.screen_ground(at)))
+	view.sculpt_hovered.connect(func(at: Vector2) -> void: sculpt.hover(builder.screen_ground(at)))
+	view.sculpt_ended.connect(_on_sculpt_ended)
+	sculpt.state_changed.connect(_sync_sculpt)
+	hud.water_level_requested.connect(_on_water_requested)
+
+
+func _set_sculpt(enabled: bool) -> void:
+	if sculpt == null or enabled == sculpt.active:
+		return
+	view.reset_gestures()
+	if enabled:
+		builder.cancel_selection()
+		sculpt.reduced_motion = builder.feedback.reduced_motion
+		sculpt.enter()
+	else:
+		sculpt.exit()
+	hud.set_sculpt(enabled)
+	_refresh()
+	if enabled:
+		_sync_sculpt()
+		_show_sculpt_coach()
+
+
+func _sculpt_action(action: String) -> void:
+	if not _started or _menu_open or _backgrounded:
+		return
+	if action == "terrain":
+		if builder.mode == builder.Mode.VIEW:
+			_set_sculpt(true)
+			_sculpt_feedback("sounds/toggle.ogg", 1.0)
+		return
+	if not sculpt.active:
+		return
+	if action == "sculpt_done":
+		_set_sculpt(false)
+		_sculpt_feedback("sounds/toggle.ogg", 0.85)
+	elif action == "sculpt_undo":
+		if sculpt.undo():
+			builder._mark_dirty()
+			_sculpt_feedback("sounds/rotate.ogg", 0.9)
+			hud.show_notice("Đã hoàn tác")
+	elif action == "sculpt_water_up" or action == "sculpt_water_down":
+		var step: float = CitySculpt.WATER_STEP * (1.0 if action == "sculpt_water_up" else -1.0)
+		_on_water_requested(builder.terrain.water_level + step, true)
+	else:
+		for prefix: String in ["sculpt_tool_", "sculpt_size_", "sculpt_strength_"]:
+			if action.begins_with(prefix) and action.trim_prefix(prefix).is_valid_int():
+				var value: int = action.trim_prefix(prefix).to_int()
+				match prefix:
+					"sculpt_tool_": sculpt.set_tool(value)
+					"sculpt_size_": sculpt.set_size(value)
+					_: sculpt.set_strength(value)
+				_refresh()
+				_sculpt_feedback("sounds/toggle.ogg", 1.15)
+
+
+func _on_sculpt_ended(interrupted: bool) -> void:
+	var tool: int = sculpt.tool
+	if sculpt.end_stroke(interrupted):
+		builder._mark_dirty()
+		hud.hide_coach()
+		var pitch: float = 1.35 if tool == CitySculpt.Tool.RAISE else (0.75 if tool in [CitySculpt.Tool.LOWER, CitySculpt.Tool.WATER] else 1.05)
+		Audio.play("sounds/placement-c.ogg", -30.0, pitch)
+
+
+func _on_water_requested(value: float, committed: bool) -> void:
+	if not sculpt.active or sculpt.tool != CitySculpt.Tool.LEVEL:
+		return
+	var message: String = sculpt.preview_water(value, _built_cells())
+	if not message.is_empty():
+		hud.show_notice(message)
+		CityFeedback.haptic(30)
+	if committed and sculpt.commit_water():
+		builder._mark_dirty()
+		_sculpt_feedback("sounds/placement-d.ogg", 0.7)
+	_sync_sculpt()
+
+
+func _built_cells() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for cell: Vector3i in builder.gridmap.get_used_cells():
+		cells.append(Vector2i(cell.x, cell.z))
+	return cells
+
+
+func _sync_sculpt() -> void:
+	view.sculpting = sculpt.active
+	hud.update_sculpt({"tool": sculpt.tool, "size": sculpt.size_index, "strength": sculpt.strength_index,
+		"undo": sculpt.undo_count if sculpt.can_undo() else 0, "water": builder.terrain.water_level,
+		"safe_water": sculpt.safe_water_limit(_built_cells())})
+
+
+## Soft click and a light tap for every sculpt control.
+func _sculpt_feedback(sound: String, pitch: float) -> void:
+	CityFeedback.haptic(10)
+	Audio.play(sound, -24.0, pitch)
+
+
+## First visit only: a coach card that fades by itself and never takes touches.
+func _show_sculpt_coach() -> void:
+	var preferences := ConfigFile.new()
+	preferences.load(_preferences_path())
+	if bool(preferences.get_value("hints", "sculpt", false)):
+		return
+	hud.show_coach()
+	preferences.set_value("hints", "sculpt", true)
+	DirAccess.make_dir_recursive_absolute(_preferences_path().get_base_dir())
+	preferences.save(_preferences_path())
