@@ -195,17 +195,35 @@ func _refresh_markers() -> void:
 		warning_cells[cell.position] = message
 		if _markers.get_child_count() >= MAX_MARKERS:
 			continue
-		var label := Label3D.new()
-		label.text = "! " + message
-		label.position = Vector3(cell.position.x, _heights[cell.structure] + 0.22, cell.position.y)
-		label.font_size = 48
-		label.pixel_size = 0.0038
-		label.modulate = Color("fff0bd")
-		label.outline_modulate = Color("684528")
-		label.outline_size = 10
-		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.no_depth_test = true
-		_markers.add_child(label)
+		_markers.add_child(_marker_bubble(message, Vector3(cell.position.x, _heights[cell.structure] + 0.12, cell.position.y), _markers.get_child_count()))
+
+
+## Round, colour-coded problem bubble that keeps a readable on-screen size at any zoom.
+func _marker_bubble(message: String, at: Vector3, index: int) -> Sprite3D:
+	var icon: String = {"Đường": "road", "Điện": "power", "Nước": "water", "Công suất": "gauge", "Chờ dân": "people"}.get(message, "road")
+	var bubble := Sprite3D.new()
+	bubble.name = "Warning" + str(index)
+	bubble.texture = load("res://sprites/ui/marker_%s.svg" % icon) as Texture2D
+	bubble.position = at
+	bubble.fixed_size = true
+	bubble.pixel_size = 0.0002
+	bubble.offset = Vector2(0, bubble.texture.get_height() * 0.5)
+	bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	bubble.no_depth_test = true
+	bubble.shaded = false
+	bubble.render_priority = 10
+	bubble.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	bubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bubble.set_meta("warning", message)
+	var tween: Tween = bubble.create_tween().set_loops()
+	var start: float = float(index) * 1.3
+	tween.tween_method(_bob_marker.bind(bubble), start, start + TAU, 1.8)
+	return bubble
+
+
+func _bob_marker(phase: float, bubble: Sprite3D) -> void:
+	var rest: float = bubble.texture.get_height() * 0.5
+	bubble.offset.y = rest if reduced_motion or not active else rest + sin(phase) * 8.0
 
 
 func _clear(parent: Node3D) -> void:

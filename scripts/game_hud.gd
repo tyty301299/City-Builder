@@ -20,6 +20,13 @@ const NAMES: Dictionary = {
 }
 const CATEGORIES: Array[String] = ["Đường sá", "Nhà ở", "Kinh tế", "Dịch vụ", "Cảnh quan"]
 const CATEGORY_ICONS: Array[String] = ["road", "home", "shop", "services", "park"]
+const MODE_LOOK: Dictionary = {
+	"campaign": ["building-small-a", Color("f6e3b0"), "3 chương · có ngân sách"],
+	"sandbox": ["pavement-fountain", Color("cdebdd"), "Miễn phí · mở mọi công trình"],
+	"showcase": ["", Color("f7d6cf"), "Phố mẫu có sẵn để khám phá"],
+}
+const SPEAKER_COLORS: Dictionary = {"Mai": Color("c8553d"), "Nam": Color("2f8a57"), "Linh": Color("8a6fd1")}
+const SERVICE_ICONS: Dictionary = {"roads": "road", "power": "power", "water": "water", "parks": "park"}
 
 var _root: Control
 var _safe: Control
@@ -77,7 +84,7 @@ var _motion_toggle: CheckButton
 var _sound_toggle: CheckButton
 var _mission_category: int = 0
 var _mission_button: Button
-var _mission_rows: VBoxContainer
+var _mission_rows: HBoxContainer
 var _menu_card: PanelContainer
 var _dock_panel: PanelContainer
 var _metrics_panel: PanelContainer
@@ -103,6 +110,54 @@ var _project_status: Label
 var _project_action: Button
 var _project_note: Label
 var _growth_panel: CityGrowthPanel
+var _stats_button: Button
+var _stat_row: HBoxContainer
+var _detail_values: Array[Label] = []
+var _mission_step: Label
+var _mission_icon: TextureRect
+var _price_chips: Array[PanelContainer] = []
+var _lock_icons: Array[TextureRect] = []
+var _dock_buttons: Dictionary[String, Button] = {}
+var _mode_art: Dictionary[String, PanelContainer] = {}
+var _story_avatar: PanelContainer
+var _story_initial: Label
+var _story_name: Label
+var _toast_tween: Tween
+var _catalog_count: Label
+var _title_block: VBoxContainer
+
+
+## Circular objective progress drawn in place of a flat bar.
+class MissionRing extends ProgressBar:
+	var tint: Color = HUDTheme.GREEN
+
+	func _init() -> void:
+		max_value = 1.0
+		show_percentage = false
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_theme_stylebox_override("background", StyleBoxEmpty.new())
+		add_theme_stylebox_override("fill", StyleBoxEmpty.new())
+		value_changed.connect(func(_value: float) -> void: queue_redraw())
+
+	func _draw() -> void:
+		var center: Vector2 = size / 2.0
+		var radius: float = minf(size.x, size.y) / 2.0 - 4.0
+		draw_circle(center, radius + 3.0, HUDTheme.MINT)
+		draw_arc(center, radius, 0.0, TAU, 48, Color("cfe3d4"), 5.0, true)
+		var ratio: float = clampf(float(value) / float(max_value), 0.0, 1.0)
+		if ratio > 0.0:
+			draw_arc(center, radius, -PI / 2.0, -PI / 2.0 + TAU * ratio, 48, tint, 5.0, true)
+
+
+## Small triangle joining a speaker avatar to the speech bubble.
+class BubbleTail extends Control:
+	func _init() -> void:
+		custom_minimum_size = Vector2(18, 36)
+		size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		draw_colored_polygon(PackedVector2Array([Vector2(0, 52), Vector2(size.x + 2, 38), Vector2(size.x + 2, 70)]), HUDTheme.SURFACE)
 
 
 func _ready() -> void:
@@ -110,6 +165,7 @@ func _ready() -> void:
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.theme = HUDTheme.make()
+	_root.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_root)
 	_safe = Control.new()
 	_safe.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -124,42 +180,29 @@ func _ready() -> void:
 	_growth_panel.names = NAMES
 	_growth_panel.choice_requested.connect(func(kind: String) -> void: action_requested.emit("growth_" + kind))
 	_safe.add_child(_growth_panel)
-	_scenic_exit = HUDTheme.button("Hiện giao diện", "menu")
+	_scenic_exit = HUDTheme.button("Hiện giao diện", "eye")
+	_scenic_exit.custom_minimum_size = Vector2(236, 80)
 	_scenic_exit.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_scenic_exit.offset_left = -220
-	_scenic_exit.offset_top = -84
+	_scenic_exit.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_scenic_exit.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_scenic_exit.pressed.connect(set_scenic.bind(false))
 	_safe.add_child(_scenic_exit)
 	_scenic_exit.hide()
+	_build_toast()
 	_build_menu()
 	_build_story()
-	_toast = PanelContainer.new()
-	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_toast.offset_left = -280
-	_toast.offset_right = 280
-	_toast.offset_top = 100
-	_toast_label = HUDTheme.label("", 20)
-	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_toast.add_child(_toast_label)
-	_root.add_child(_toast)
-	_toast.hide()
-	_toast_timer = Timer.new()
-	_toast_timer.one_shot = true
-	_toast_timer.timeout.connect(_toast.hide)
-	add_child(_toast_timer)
 	_dialog = ConfirmationDialog.new()
 	_dialog.theme = _root.theme
 	_dialog.title = "Xác nhận"
 	_dialog.dialog_autowrap = true
 	# Keep the captured action until our confirmed handler closes the window.
 	_dialog.dialog_hide_on_ok = false
+	_dialog.get_label().add_theme_font_size_override("font_size", 19)
 	_dialog.get_ok_button().text = "Đồng ý"
 	_dialog.get_ok_button().theme_type_variation = "PrimaryButton"
 	_dialog.get_cancel_button().text = "Quay lại"
 	for button: Button in [_dialog.get_ok_button(), _dialog.get_cancel_button()]:
-		button.custom_minimum_size = Vector2(140, 84)
+		button.custom_minimum_size = Vector2(170, 80)
 	_dialog.confirmed.connect(func() -> void:
 		var action: String = _pending_action
 		_dialog.hide()
@@ -182,32 +225,49 @@ func initialize(catalog: Array[Structure]) -> void:
 		if catalog[i].resource_path.get_file().get_basename() == "road-straight":
 			_draw_road.text = "Kéo đường · $%d/ô" % catalog[i].price
 		var button: Button = HUDTheme.button("", "", "CardButton")
-		button.custom_minimum_size = Vector2(154, 132)
+		button.custom_minimum_size = Vector2(150, 184)
 		button.toggle_mode = true
 		button.tooltip_text = "%s · $%d" % [structure_name(i), catalog[i].price]
 		var content := VBoxContainer.new()
 		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		content.offset_left = 10
-		content.offset_right = -10
-		content.offset_top = 8
-		content.offset_bottom = -8
+		content.offset_left = 8
+		content.offset_right = -8
+		content.offset_top = 6
+		content.offset_bottom = -12
 		content.add_theme_constant_override("separation", 2)
 		button.add_child(content)
 		var preview := PREVIEW.new()
-		preview.custom_minimum_size = Vector2(110, 62)
+		preview.custom_minimum_size = Vector2(134, 104)
+		preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		content.add_child(preview)
-		var name_label: Label = HUDTheme.label(structure_name(i), 18)
+		var name_label: Label = HUDTheme.heading(structure_name(i), 17)
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_label.clip_text = true
 		content.add_child(name_label)
-		var price: Label = HUDTheme.label("$" + _number(catalog[i].price), 16, HUDTheme.MUTED)
-		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		content.add_child(price)
+		var chip := PanelContainer.new()
+		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var chip_row := HBoxContainer.new()
+		chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip_row.add_theme_constant_override("separation", 4)
+		chip.add_child(chip_row)
+		var lock: TextureRect = HUDTheme.icon_rect("lock", 14, HUDTheme.MUTED)
+		lock.hide()
+		chip_row.add_child(lock)
+		var price: Label = HUDTheme.number("$" + _number(catalog[i].price), 17, HUDTheme.INK)
+		price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		chip_row.add_child(price)
+		content.add_child(chip)
+		_style_price(chip, price, lock, false, false)
 		_lock_labels.append(price)
+		_price_chips.append(chip)
+		_lock_icons.append(lock)
 		button.pressed.connect(_choose_structure.bind(i))
 		_catalog_row.add_child(button)
 		_previews.append(preview)
 		_buttons.append(button)
+	_build_mode_art()
 	_filter_catalog()
 
 
@@ -221,7 +281,7 @@ func update_city(cash: int, index: int, mode: int, reason: String, inspecting: b
 	if _scenic and mode != 0:
 		set_scenic(false)
 	_creative = creative
-	_cash.text = "Miễn phí" if creative else "$" + _number(cash)
+	HUDTheme.set_display_text(_cash, "Miễn phí" if creative else "$" + _number(cash))
 	_mode = mode
 	if mode != 0:
 		set_service_layer("")
@@ -256,17 +316,19 @@ func update_city(cash: int, index: int, mode: int, reason: String, inspecting: b
 		_confirm.text = "Chuyển · $0"
 		_hint.text = reason if not reason.is_empty() else "Miễn phí · Xác nhận để chuyển, hủy để giữ chỗ cũ"
 	_update_categories()
+	_fit_stats()
 
 
 func update_metrics(map: DataMap, economy: CityEconomy) -> void:
 	var plot_size: int = CityDevelopment.plot_size(map.plot_tier)
-	_land.text = "Đất\n%d×%d" % [plot_size, plot_size]
-	_population.text = "%s / %s" % [_number(map.population), _number(economy.housing_capacity)]
-	_happiness.text = "%d%%" % economy.happiness
+	_land.text = "%d×%d" % [plot_size, plot_size]
+	_land.tooltip_text = "Đất %d×%d · Xem khu đất và điều kiện mở rộng" % [plot_size, plot_size]
+	HUDTheme.set_display_text(_population, "%s / %s" % [_number(map.population), _number(economy.housing_capacity)])
+	HUDTheme.set_display_text(_happiness, "%d%%" % economy.happiness)
 	var net: int = economy.revenue(map.population) - economy.upkeep
-	_income.text = ("+$" if net >= 0 else "−$") + _number(absi(net))
+	HUDTheme.set_display_text(_income, ("+$" if net >= 0 else "−$") + _number(absi(net)))
 	if map.is_creative():
-		_income.text = "$0"
+		HUDTheme.set_display_text(_income, "$0")
 	_income.add_theme_color_override("font_color", HUDTheme.GREEN if net >= 0 else HUDTheme.RED)
 	if map.is_creative():
 		_income.add_theme_color_override("font_color", HUDTheme.GREEN)
@@ -278,7 +340,13 @@ func update_metrics(map: DataMap, economy: CityEconomy) -> void:
 	_mission_status.text = guidance.status
 	_mission_progress.value = float(guidance.progress)
 	_mission_progress.visible = not map.is_creative()
+	var total: int = CityScenario.CAMPAIGN.objectives.size()
+	_mission_step.text = "%d/%d" % [mini(map.completed_objectives.size() + 1, total), total]
+	_mission_step.visible = not map.is_creative() and not CityScenario.current(map).is_empty()
+	_mission_icon.visible = not _mission_step.visible
+	_mission_icon.texture = load("res://sprites/ui/%s.svg" % ("sparkle" if map.is_creative() else "star")) as Texture2D
 	_mission_button.tooltip_text = "Xem nhu cầu dịch vụ" if map.is_creative() else "Xem gợi ý xây cho mục tiêu"
+	_mission_button.accessibility_name = "%s · %s · %s" % [_mission_caption.text, _mission.text, _mission_status.text]
 	_budget_status.text = "Thu $%d · Chi $%d · Kỳ sau %ds" % [economy.revenue(map.population), economy.upkeep, 10 - map.cycle_seconds]
 	if map.is_creative():
 		_budget_status.text = "Xây và dỡ bỏ miễn phí · Mở toàn bộ công trình"
@@ -287,12 +355,18 @@ func update_metrics(map: DataMap, economy: CityEconomy) -> void:
 		if structure.resource_path.get_file().get_basename() == "road-straight":
 			_draw_road.text = "Kéo đường miễn phí" if map.is_creative() else "Kéo đường · $%d/ô" % structure.price
 	_service_status.text = "Điện: %d · Nước: %d · Chỗ ở: %d\nCông viên đang phục vụ %d/%d nhà" % [economy.power, economy.water, economy.housing_capacity, economy.homes_with_park, economy.connected_houses]
+	for i: int in range(_detail_values.size()):
+		var source: Label = [_cash, _population, _happiness, _income][i]
+		HUDTheme.set_display_text(_detail_values[i], source.text)
+		_detail_values[i].add_theme_color_override("font_color", source.get_theme_color("font_color"))
 	_size_mission()
 	for i: int in range(_lock_labels.size()):
 		var locked: bool = not map.is_creative() and map.peak_population < _catalog[i].unlock_population
 		_lock_labels[i].text = "Miễn phí" if map.is_creative() else ("Mở từ %d dân" % _catalog[i].unlock_population if locked else "$" + _number(_catalog[i].price))
-		_lock_labels[i].add_theme_color_override("font_color", HUDTheme.MUTED if locked else HUDTheme.GREEN)
+		_style_price(_price_chips[i], _lock_labels[i], _lock_icons[i], locked, map.is_creative())
+		_previews[i].modulate = Color(1, 1, 1, 0.45) if locked else Color.WHITE
 		_buttons[i].tooltip_text = structure_name(i) + (" · Miễn phí" if map.is_creative() else " · $%d" % _catalog[i].price)
+	_fit_stats()
 
 
 func show_inspection(index: int, description: String, upgrade: Dictionary = {}) -> void:
@@ -356,6 +430,8 @@ func show_menu(in_game: bool, active_mode: String, available: Dictionary) -> voi
 	set_scenic(false)
 	_metrics_panel.hide()
 	_overlay.show()
+	# The title screen owns the frame; game controls fade out behind it.
+	_safe.modulate.a = 0.0
 	_menu_caption.text = "ĐANG CHƠI · " + str(CitySlots.NAMES[active_mode]).to_upper() if in_game else "CHỌN CÁCH CHƠI"
 	_slot_available = available
 	_menu_save.visible = in_game
@@ -378,7 +454,8 @@ func _sync_play_mode() -> void:
 	_new.theme_type_variation = "Button" if available else "PrimaryButton"
 	_continue.theme_type_variation = "PrimaryButton" if available else "Button"
 	_continue.disabled = not available
-	_slot_status.text = "Đã có bản lưu riêng · Mở để tiếp tục" if available else "Chưa có bản lưu · Tạo để bắt đầu"
+	_slot_status.text = "Đã có bản lưu · Mở để tiếp tục" if available else "Chưa có bản lưu"
+	_slot_status.add_theme_color_override("font_color", HUDTheme.GREEN_DARK if available else HUDTheme.MUTED)
 	match selected_play_mode:
 		"campaign": _menu_subtitle.text = "Chơi theo 3 chương. Quản lý tiền và dịch vụ để phát triển thành phố."
 		"sandbox": _menu_subtitle.text = "Xây miễn phí, mở mọi công trình. Nhà vẫn cần đường, điện và nước."
@@ -387,19 +464,45 @@ func _sync_play_mode() -> void:
 
 func hide_menu() -> void:
 	_overlay.hide()
+	_safe.modulate.a = 1.0
 
 
 func show_notice(message: String) -> void:
 	_toast_label.text = message
 	_toast.show()
-	_toast_timer.start(3.0)
+	if _toast_tween != null:
+		_toast_tween.kill()
+	_toast.modulate.a = 1.0
+	_toast.pivot_offset = _toast.size / 2.0
+	if not _reduced_motion():
+		_toast.modulate.a = 0.0
+		_toast.scale = Vector2(0.92, 0.92)
+		_toast_tween = _toast.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_toast_tween.tween_property(_toast, "modulate:a", 1.0, 0.16)
+		_toast_tween.tween_property(_toast, "scale", Vector2.ONE, 0.22)
+	_toast_timer.start(2.6)
+
+
+func _fade_toast() -> void:
+	if _reduced_motion() or not _toast.visible:
+		_toast.hide()
+		return
+	if _toast_tween != null:
+		_toast_tween.kill()
+	_toast_tween = _toast.create_tween()
+	_toast_tween.tween_property(_toast, "modulate:a", 0.0, 0.2)
+	_toast_tween.tween_callback(_toast.hide)
+
+
+func _reduced_motion() -> bool:
+	return _motion_toggle != null and _motion_toggle.button_pressed
 
 
 func confirm_action(action: String, message: String) -> void:
 	set_growth_visible(false)
 	_pending_action = action
 	_dialog.dialog_text = message
-	_dialog.popup_centered(Vector2i(550, 250))
+	_dialog.popup_centered(Vector2i(560, 220))
 
 
 func cancel_confirmation() -> void:
@@ -444,7 +547,8 @@ func _filter_catalog() -> void:
 			count += 1
 			if _catalog_open and _previews[i].texture == null:
 				_previews[i].setup(_catalog[i].model)
-	_catalog_title.text = "%s  ·  %d công trình" % [CATEGORIES[_active_category], count]
+	_catalog_title.text = CATEGORIES[_active_category]
+	_catalog_count.text = "%d công trình" % count
 	_draw_road.visible = _active_category == 0
 	_catalog_scroll.scroll_horizontal = 0
 
@@ -458,9 +562,17 @@ func _update_categories() -> void:
 func _size_mission() -> void:
 	if _mission_rows == null:
 		return
-	_mission_button.custom_minimum_size.y = 132
-	_mission_button.size.y = 132
+	_mission_button.custom_minimum_size.y = 80
+	_mission_button.size.y = 80
 	_mission_button.visible = _mode == 0 and not _catalog_open and not _scenic and not _metrics_panel.visible and not _context.visible and _service_layer.is_empty() and not _project_panel.visible and (_growth_panel == null or not _growth_panel.visible)
+	_sync_dock()
+
+
+func _sync_dock() -> void:
+	if _dock_buttons.is_empty():
+		return
+	_dock_buttons["services"].theme_type_variation = "DockActive" if not _service_layer.is_empty() else "DockButton"
+	_dock_buttons["neighborhood"].theme_type_variation = "DockActive" if _project_panel != null and _project_panel.visible else "DockButton"
 
 
 func _sync_toolbar() -> void:
@@ -518,83 +630,105 @@ func _build_header() -> void:
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_safe.add_child(top)
-	var resources := HUDTheme.button("")
+	var resources := HUDTheme.button("", "", "FlatButton")
+	_stats_button = resources
 	resources.name = "CityStats"
-	resources.custom_minimum_size = Vector2(604, 72)
-	resources.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	resources.custom_minimum_size = Vector2(520, 80)
+	resources.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	resources.tooltip_text = "Xem thu chi, dịch vụ và gợi ý phát triển"
+	resources.accessibility_name = "Chỉ số thành phố"
 	resources.pressed.connect(_toggle_details)
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 14
-	row.offset_right = -14
-	row.offset_top = 8
-	row.offset_bottom = -8
-	row.add_theme_constant_override("separation", 16)
-	resources.add_child(row)
-	_cash = _stat(row, "Ngân sách", "coins", 148)
-	_population = _stat(row, "Cư dân / chỗ ở", "people", 150)
-	_happiness = _stat(row, "Hài lòng", "smile", 100)
-	_income = _stat(row, "Lãi / 10 giây", "income", 130)
+	_stat_row = HBoxContainer.new()
+	_stat_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stat_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_stat_row.add_theme_constant_override("separation", 8)
+	resources.add_child(_stat_row)
+	_cash = _stat(_stat_row, "Ngân sách", "coins", HUDTheme.GOLD, 150, HUDTheme.GOLD_TEXT)
+	_population = _stat(_stat_row, "Cư dân / chỗ ở", "people", HUDTheme.WATER, 140)
+	_happiness = _stat(_stat_row, "Hài lòng", "smile", Color("e58a7e"), 112)
+	_income = _stat(_stat_row, "Lãi / 10 giây", "income", HUDTheme.GREEN, 128)
 	top.add_child(resources)
 	var spacer := Control.new()
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
-	top.add_child(_action_button("Menu", "menu", "menu"))
+	top.add_child(_round_action("menu", "menu", "Menu"))
 	_metrics_panel = PanelContainer.new()
 	_metrics_panel.name = "CityDetails"
-	_metrics_panel.position = Vector2(0, 96)
-	_metrics_panel.custom_minimum_size.x = 520
+	_metrics_panel.position = Vector2(0, 88)
+	_metrics_panel.custom_minimum_size.x = 470
+	_metrics_panel.add_theme_stylebox_override("panel", _side_card())
 	_safe.add_child(_metrics_panel)
 	var details := VBoxContainer.new()
+	details.add_theme_constant_override("separation", 10)
 	_metrics_panel.add_child(details)
-	var heading := HBoxContainer.new()
-	var title: Label = HUDTheme.label("Thành phố của bạn", 23)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	heading.add_child(title)
-	var dismiss: Button = HUDTheme.button("", "close")
-	dismiss.tooltip_text = "Đóng chi tiết"
-	dismiss.custom_minimum_size.x = 84
-	dismiss.pressed.connect(_hide_details)
-	heading.add_child(dismiss)
-	details.add_child(heading)
-	_budget_status = HUDTheme.label("", 18, HUDTheme.GREEN)
+	details.add_child(_panel_heading("Thành phố của bạn", "close", _hide_details, "Đóng chi tiết"))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	details.add_child(grid)
+	var captions: Array = [["Ngân sách", "coins", HUDTheme.GOLD], ["Cư dân / chỗ ở", "people", HUDTheme.WATER], ["Hài lòng", "smile", Color("e58a7e")], ["Lãi / 10 giây", "income", HUDTheme.GREEN]]
+	for caption: Array in captions:
+		var cell := PanelContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.SURFACE_DIM, 16, 10, false))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		cell.add_child(row)
+		row.add_child(HUDTheme.badge(str(caption[1]), 36, caption[2]))
+		var copy := VBoxContainer.new()
+		copy.add_theme_constant_override("separation", 0)
+		copy.add_child(HUDTheme.label(str(caption[0]), 15, HUDTheme.MUTED))
+		var value: Label = HUDTheme.number("0", 22)
+		copy.add_child(value)
+		row.add_child(copy)
+		grid.add_child(cell)
+		_detail_values.append(value)
+	_budget_status = HUDTheme.label("", 17, HUDTheme.GREEN)
 	details.add_child(_budget_status)
-	_service_status = HUDTheme.label("", 18)
+	_service_status = HUDTheme.label("", 17)
 	details.add_child(_service_status)
-	_mission_line = HUDTheme.label("", 18, HUDTheme.MUTED)
+	_mission_line = HUDTheme.label("", 17, HUDTheme.MUTED)
 	_mission_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_mission_line.custom_minimum_size.x = 470
+	_mission_line.custom_minimum_size.x = 430
 	details.add_child(_mission_line)
 	_metrics_panel.hide()
 
 
-func _stat(row: HBoxContainer, caption: String, icon_name: String, width: int) -> Label:
-	var column := VBoxContainer.new()
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 2)
-	column.custom_minimum_size.x = width
-	column.add_child(HUDTheme.label(caption, 14, HUDTheme.MUTED))
+func _stat(row: HBoxContainer, caption: String, icon_name: String, tint: Color, width: int, text_color: Color = HUDTheme.INK) -> Label:
+	var chip := PanelContainer.new()
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chip.custom_minimum_size = Vector2(width, 54)
+	chip.tooltip_text = caption
+	var style: StyleBoxFlat = HUDTheme.panel(HUDTheme.SURFACE, 27, 0)
+	style.content_margin_left = 6
+	style.content_margin_right = 16
+	style.content_margin_top = 6
+	style.content_margin_bottom = 6
+	style.shadow_size = 6
+	style.shadow_offset = Vector2(0, 3)
+	style.border_color = Color(tint, 0.55)
+	style.border_width_bottom = 3
+	chip.add_theme_stylebox_override("panel", style)
 	var values := HBoxContainer.new()
 	values.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var icon := TextureRect.new()
-	icon.texture = load("res://sprites/ui/%s.svg" % icon_name) as Texture2D
-	icon.modulate = HUDTheme.GREEN if icon_name != "coins" else Color("bd8d32")
-	icon.custom_minimum_size = Vector2(20, 20)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	values.add_child(icon)
-	var value: Label = HUDTheme.label("0", 24)
-	value.clip_text = true
+	values.add_theme_constant_override("separation", 8)
+	chip.add_child(values)
+	values.add_child(HUDTheme.badge(icon_name, 40, tint))
+	var value: Label = HUDTheme.number("0", 26, text_color)
 	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	value.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	values.add_child(value)
-	column.add_child(values)
-	row.add_child(column)
+	row.add_child(chip)
 	return value
+
+
+func _fit_stats() -> void:
+	if _stats_button != null:
+		_stats_button.custom_minimum_size.x = _stat_row.get_combined_minimum_size().x
 
 
 func _build_bottom() -> void:
@@ -604,86 +738,118 @@ func _build_bottom() -> void:
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_safe.add_child(bottom)
-	_context = _centered_panel(bottom, 960)
+	_context = _centered_panel(bottom, 0)
 	_context.name = "Context"
+	_context.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.SURFACE, 28, 8))
 	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 6)
 	_context.add_child(actions)
+	_cancel = _tile(_action_button("Hủy", "cancel", "close"))
+	_cancel.pressed.connect(close_catalog)
+	actions.add_child(_cancel)
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_theme_constant_override("separation", 4)
-	_selection = HUDTheme.label("", 22)
-	_hint = HUDTheme.label("", 18, HUDTheme.MUTED)
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	info.add_theme_constant_override("separation", 0)
+	_selection = HUDTheme.heading("", 21)
+	_selection.clip_text = true
+	_selection.custom_minimum_size.x = 330
+	_hint = HUDTheme.label("", 16, HUDTheme.MUTED)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.custom_minimum_size.x = 400
+	_hint.custom_minimum_size.x = 330
+	_hint.max_lines_visible = 3
 	info.add_child(_selection)
 	info.add_child(_hint)
 	actions.add_child(info)
-	_rotate = _action_button("Xoay", "rotate", "rotate")
-	_move = _action_button("Di chuyển", "move")
+	_rotate = _tile(_action_button("Xoay", "rotate", "rotate"))
+	_move = _tile(_action_button("Di chuyển", "move", "move"))
 	_move.hide()
-	_upgrade = _action_button("Nâng cấp", "upgrade")
+	_upgrade = _tile(_action_button("Nâng cấp", "upgrade", "upgrade"))
 	_upgrade.hide()
-	_confirm = _action_button("Xây", "confirm", "", "PrimaryButton")
-	_confirm.custom_minimum_size.x = 172
-	_cancel = _action_button("Hủy", "cancel", "close")
-	_cancel.pressed.connect(close_catalog)
-	for button: Button in [_rotate, _move, _upgrade, _confirm, _cancel]:
+	_confirm = _action_button("Xây", "confirm", "check", "PrimaryButton")
+	_confirm.custom_minimum_size = Vector2(196, 80)
+	_confirm.add_theme_font_size_override("font_size", 21)
+	for button: Button in [_rotate, _move, _upgrade, _confirm]:
 		actions.add_child(button)
 	_context.hide()
-	_catalog_panel = _centered_panel(bottom, 960)
-	_catalog_panel.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.SURFACE, 20, 12))
+	_catalog_panel = _centered_panel(bottom, 940)
+	_catalog_panel.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.SURFACE, 28, 10))
 	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 6)
 	_catalog_panel.add_child(rows)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 4)
 	rows.add_child(tabs)
 	for i: int in range(CATEGORIES.size()):
-		var button: Button = HUDTheme.button(CATEGORIES[i], CATEGORY_ICONS[i], "DockButton")
-		button.add_theme_font_size_override("font_size", 18)
-		button.custom_minimum_size.x = 140
+		var button: Button = HUDTheme.button("", CATEGORY_ICONS[i], "TabButton")
+		button.custom_minimum_size = Vector2(80, 72)
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.add_theme_constant_override("icon_max_width", 30)
+		button.tooltip_text = CATEGORIES[i]
+		button.accessibility_name = CATEGORIES[i]
 		button.toggle_mode = true
 		button.pressed.connect(open_category.bind(i))
 		tabs.add_child(button)
 		_category_buttons.append(button)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tabs.add_child(spacer)
-	_collapse = HUDTheme.button("", "close")
-	_collapse.custom_minimum_size.x = 84
-	_collapse.tooltip_text = "Đóng danh mục"
+	var heading := VBoxContainer.new()
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	heading.add_theme_constant_override("separation", -2)
+	var heading_gap := Control.new()
+	heading_gap.custom_minimum_size.x = 6
+	tabs.add_child(heading_gap)
+	tabs.add_child(heading)
+	_catalog_title = HUDTheme.heading("", 21)
+	heading.add_child(_catalog_title)
+	_catalog_count = HUDTheme.label("", 15, HUDTheme.MUTED)
+	heading.add_child(_catalog_count)
+	_draw_road = _action_button("Kéo đường · $25/ô", "road", "road", "PrimaryButton")
+	_draw_road.custom_minimum_size.y = 72
+	_draw_road.add_theme_font_size_override("font_size", 17)
+	tabs.add_child(_draw_road)
+	_collapse = HUDTheme.round_button("close", "Đóng danh mục")
+	_collapse.custom_minimum_size = Vector2(72, 72)
 	_collapse.pressed.connect(close_catalog)
 	tabs.add_child(_collapse)
-	_catalog_title = HUDTheme.label("", 17, HUDTheme.MUTED)
-	var catalog_tools := HBoxContainer.new()
-	rows.add_child(catalog_tools)
-	_catalog_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	catalog_tools.add_child(_catalog_title)
-	_draw_road = _action_button("Kéo đường · $25/ô", "road", "road", "PrimaryButton")
-	catalog_tools.add_child(_draw_road)
 	_catalog_scroll = ScrollContainer.new()
-	_catalog_scroll.custom_minimum_size.y = 132
+	_catalog_scroll.custom_minimum_size.y = 190
 	_catalog_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_catalog_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	rows.add_child(_catalog_scroll)
 	_catalog_row = HBoxContainer.new()
+	_catalog_row.add_theme_constant_override("separation", 10)
 	_catalog_scroll.add_child(_catalog_row)
 	_catalog_panel.hide()
 	_dock_panel = _centered_panel(bottom, 0)
-	_dock_panel.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.SURFACE, 24, 6))
+	_dock_panel.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.SURFACE, 30, 6))
 	var tools := HBoxContainer.new()
-	tools.add_theme_constant_override("separation", 4)
+	tools.add_theme_constant_override("separation", 2)
 	_dock_panel.add_child(tools)
-	var build_button: Button = HUDTheme.button("Xây dựng", "home", "PrimaryButton")
-	build_button.custom_minimum_size.x = 170
+	var build_button: Button = _tile(HUDTheme.button("Xây dựng", "build", "PrimaryButton"))
+	build_button.custom_minimum_size.x = 116
 	build_button.pressed.connect(_toggle_catalog)
 	tools.add_child(build_button)
-	_demolish = _action_button("Bán", "demolish", "bulldozer")
+	_demolish = _tile(_action_button("Bán", "demolish", "bulldozer", "DockButton"))
 	tools.add_child(_demolish)
-	tools.add_child(_action_button("Dịch vụ", "services", "services"))
-	tools.add_child(_action_button("Khu phố", "neighborhood", "park"))
-	var scenic_button: Button = HUDTheme.button("Ngắm phố", "city")
-	scenic_button.custom_minimum_size.x = 172
+	_dock_buttons["services"] = _tile(_action_button("Dịch vụ", "services", "services", "DockButton"))
+	_dock_buttons["neighborhood"] = _tile(_action_button("Khu phố", "neighborhood", "park", "DockButton"))
+	tools.add_child(_dock_buttons["services"])
+	tools.add_child(_dock_buttons["neighborhood"])
+	var scenic_button: Button = _tile(HUDTheme.button("Ngắm phố", "eye", "DockButton"))
 	scenic_button.pressed.connect(set_scenic.bind(true))
 	tools.add_child(scenic_button)
+
+
+## Icon above a short caption: compact, thumb-sized tool button.
+func _tile(button: Button) -> Button:
+	button.custom_minimum_size = Vector2(maxf(button.custom_minimum_size.x, 100), 80)
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.add_theme_font_size_override("font_size", 17)
+	button.add_theme_constant_override("icon_max_width", 28)
+	button.add_theme_constant_override("h_separation", 2)
+	button.accessibility_name = button.text
+	return button
 
 
 func _centered_panel(parent: VBoxContainer, width: int) -> PanelContainer:
@@ -696,98 +862,135 @@ func _centered_panel(parent: VBoxContainer, width: int) -> PanelContainer:
 	return panel
 
 
+func _panel_heading(title_text: String, icon_name: String, on_close: Callable, close_text: String) -> HBoxContainer:
+	var heading := HBoxContainer.new()
+	var title: Label = HUDTheme.heading(title_text, 22)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	heading.add_child(title)
+	var dismiss: Button = HUDTheme.round_button(icon_name, close_text)
+	dismiss.custom_minimum_size = Vector2(72, 72)
+	dismiss.pressed.connect(on_close)
+	heading.add_child(dismiss)
+	return heading
+
+
 func _build_mission() -> void:
 	var mission_button: Button = HUDTheme.button("")
 	_mission_button = mission_button
 	mission_button.name = "Mission"
-	mission_button.position = Vector2(0, 100)
-	mission_button.custom_minimum_size = Vector2(310, 132)
+	mission_button.position = Vector2(0, 88)
+	mission_button.custom_minimum_size = Vector2(420, 80)
 	mission_button.tooltip_text = "Chạm để xem vị trí và công trình gợi ý"
-	for state: String in ["normal", "hover", "pressed"]:
-		mission_button.add_theme_stylebox_override(state, HUDTheme.panel())
+	var normal: StyleBoxFlat = HUDTheme.face(HUDTheme.SURFACE, 26, HUDTheme.LINE)
+	var pressed: StyleBoxFlat = HUDTheme.face(Color("f6f0df"), 26, HUDTheme.LINE, 0.0, 2)
+	for state: String in ["normal", "hover", "focus"]:
+		mission_button.add_theme_stylebox_override(state, normal)
+	mission_button.add_theme_stylebox_override("pressed", pressed)
 	mission_button.pressed.connect(func() -> void: action_requested.emit("mission"))
 	_safe.add_child(mission_button)
-	var rows := VBoxContainer.new()
+	var rows := HBoxContainer.new()
 	_mission_rows = rows
 	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rows.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	rows.offset_left = 14
-	rows.offset_right = -14
-	rows.offset_top = 10
-	rows.offset_bottom = -10
-	rows.add_theme_constant_override("separation", 3)
+	rows.offset_left = 10
+	rows.offset_right = -12
+	rows.offset_top = 6
+	rows.offset_bottom = -9
+	rows.add_theme_constant_override("separation", 10)
 	mission_button.add_child(rows)
-	_mission_caption = HUDTheme.label("MỤC TIÊU", 13, HUDTheme.MUTED)
+	var ring_box := Control.new()
+	ring_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ring_box.custom_minimum_size = Vector2(60, 60)
+	ring_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rows.add_child(ring_box)
+	_mission_progress = MissionRing.new()
+	_mission_progress.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ring_box.add_child(_mission_progress)
+	_mission_step = HUDTheme.number("1/12", 17, HUDTheme.GREEN_DARK)
+	_mission_step.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_mission_step.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mission_step.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ring_box.add_child(_mission_step)
+	_mission_icon = HUDTheme.icon_rect("star", 28, HUDTheme.GOLD)
+	_mission_icon.set_anchors_preset(Control.PRESET_CENTER)
+	_mission_icon.offset_left = -14
+	_mission_icon.offset_right = 14
+	_mission_icon.offset_top = -14
+	_mission_icon.offset_bottom = 14
+	_mission_icon.hide()
+	ring_box.add_child(_mission_icon)
+	var copy := VBoxContainer.new()
+	copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	copy.add_theme_constant_override("separation", 0)
+	rows.add_child(copy)
+	_mission_caption = HUDTheme.label("MỤC TIÊU", 12, HUDTheme.GREEN)
 	_mission_caption.clip_text = true
-	_mission = HUDTheme.label("", 20)
-	_mission.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_mission.max_lines_visible = 2
+	_mission_caption.hide()
+	_mission = HUDTheme.heading("", 20)
 	_mission.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_mission_status = HUDTheme.label("", 15, HUDTheme.MUTED)
+	_mission.clip_text = true
+	_mission_status = HUDTheme.label("", 16, HUDTheme.MUTED)
+	_mission_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_mission_status.clip_text = true
-	_mission_progress = ProgressBar.new()
-	_mission_progress.max_value = 1.0
-	_mission_progress.show_percentage = false
-	_mission_progress.custom_minimum_size.y = 4
-	_mission_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for child: Control in [_mission_caption, _mission, _mission_status, _mission_progress]:
-		rows.add_child(child)
+	for child: Control in [_mission_caption, _mission, _mission_status]:
+		copy.add_child(child)
+	rows.add_child(HUDTheme.icon_rect("arrow", 18, Color(HUDTheme.GREEN, 0.7)))
 
 
 func _build_camera() -> void:
 	var column := VBoxContainer.new()
 	column.name = "CameraControls"
 	column.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	column.offset_left = -84
+	column.offset_left = -80
 	column.offset_right = 0
-	column.offset_top = 100
-	column.offset_bottom = 372
+	column.offset_top = 88
+	column.offset_bottom = 340
+	column.add_theme_constant_override("separation", 6)
 	_safe.add_child(column)
-	var rotate: Button = _action_button("", "camera_rotate", "rotate")
-	rotate.custom_minimum_size.x = 84
-	rotate.tooltip_text = "Xoay góc nhìn"
-	column.add_child(rotate)
-	var center: Button = _action_button("", "camera_center", "center")
-	center.custom_minimum_size.x = 84
-	center.tooltip_text = "Xem toàn thành phố"
-	column.add_child(center)
-	_land = _action_button("Đất", "land")
-	_land.custom_minimum_size.x = 84
-	_land.add_theme_font_size_override("font_size", 18)
-	_land.tooltip_text = "Xem khu đất và điều kiện mở rộng"
+	column.add_child(_round_action("rotate", "camera_rotate", "Xoay góc nhìn"))
+	column.add_child(_round_action("center", "camera_center", "Xem toàn thành phố"))
+	_land = _round_action("land", "land", "Xem khu đất và điều kiện mở rộng")
+	_land.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	_land.add_theme_constant_override("icon_max_width", 22)
+	_land.add_theme_constant_override("h_separation", 0)
+	_land.add_theme_font_override("font", HUDTheme.display_font())
+	_land.add_theme_font_size_override("font_size", 16)
+	_land.text = "16×16"
 	column.add_child(_land)
 
 
 func _build_service_panel() -> void:
 	_service_panel = PanelContainer.new()
-	_service_panel.position = Vector2(0, 100)
-	_service_panel.custom_minimum_size.x = 490
+	_service_panel.position = Vector2(0, 88)
+	_service_panel.custom_minimum_size.x = 470
+	_service_panel.add_theme_stylebox_override("panel", _side_card())
 	_safe.add_child(_service_panel)
 	var rows := VBoxContainer.new()
 	_service_panel.add_child(rows)
-	var heading := HBoxContainer.new()
-	var title: Label = HUDTheme.label("Bản đồ dịch vụ", 23)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	heading.add_child(title)
-	var dismiss: Button = _action_button("", "service_close", "close")
-	dismiss.custom_minimum_size.x = 84
-	dismiss.tooltip_text = "Đóng bản đồ dịch vụ"
-	heading.add_child(dismiss)
+	var heading: HBoxContainer = _panel_heading("Bản đồ dịch vụ", "close", func() -> void: action_requested.emit("service_close"), "Đóng bản đồ dịch vụ")
 	rows.add_child(heading)
 	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 4)
 	for layer: String in CityServiceView.LAYERS:
-		var button: Button = _action_button(str(CityServiceView.NAMES[layer]), "service_" + layer)
+		var button: Button = _action_button(str(CityServiceView.NAMES[layer]), "service_" + layer, str(SERVICE_ICONS.get(layer, "services")), "TabButton")
 		button.toggle_mode = true
-		button.custom_minimum_size.x = 100
+		button.custom_minimum_size = Vector2(100, 76)
+		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.add_theme_font_size_override("font_size", 17)
+		button.add_theme_constant_override("icon_max_width", 24)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_service_buttons[layer] = button
 		tabs.add_child(button)
 	rows.add_child(tabs)
-	_service_summary = HUDTheme.label("", 18)
-	_service_summary.custom_minimum_size.x = 450
+	_service_summary = HUDTheme.label("", 17)
+	_service_summary.custom_minimum_size.x = 430
 	_service_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rows.add_child(_service_summary)
-	var legend: Label = HUDTheme.label("✓ Đáp ứng    − Cần thêm    × Chưa nối/thiếu\n+ Nguồn phục vụ · Chạm công trình để xem chi tiết", 17, HUDTheme.MUTED)
+	var legend: Label = HUDTheme.label("✓ Đáp ứng    − Cần thêm    × Chưa nối/thiếu\n+ Nguồn phục vụ · Chạm công trình để xem chi tiết", 16, HUDTheme.MUTED)
 	rows.add_child(legend)
 	_service_panel.hide()
 
@@ -812,30 +1015,23 @@ func set_service_layer(layer: String) -> void:
 
 func _build_project_panel() -> void:
 	_project_panel = PanelContainer.new()
-	_project_panel.position = Vector2(0, 100)
-	_project_panel.custom_minimum_size.x = 490
+	_project_panel.position = Vector2(0, 88)
+	_project_panel.custom_minimum_size.x = 470
+	_project_panel.add_theme_stylebox_override("panel", _side_card())
 	_safe.add_child(_project_panel)
 	var rows := VBoxContainer.new()
 	_project_panel.add_child(rows)
-	var heading := HBoxContainer.new()
-	var title: Label = HUDTheme.label("Góc sinh hoạt chung", 23)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	heading.add_child(title)
-	var dismiss: Button = _action_button("", "project_close", "close")
-	dismiss.custom_minimum_size.x = 84
-	heading.add_child(dismiss)
-	rows.add_child(heading)
-	var description: Label = HUDTheme.label("DỰ ÁN TÙY CHỌN\nĐặt đài phun nước cạnh đường nối, trong 3 ô theo cạnh lưới quanh ít nhất 3 nhà.", 18)
-	description.custom_minimum_size.x = 450
+	rows.add_child(_panel_heading("Góc sinh hoạt chung", "close", func() -> void: action_requested.emit("project_close"), "Đóng"))
+	var description: Label = HUDTheme.label("DỰ ÁN TÙY CHỌN\nĐặt đài phun nước cạnh đường nối, trong 3 ô theo cạnh lưới quanh ít nhất 3 nhà.", 17)
+	description.custom_minimum_size.x = 430
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rows.add_child(description)
-	_project_status = HUDTheme.label("", 20, HUDTheme.GREEN)
+	_project_status = HUDTheme.heading("", 18, HUDTheme.GREEN)
 	_project_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_project_status.custom_minimum_size.x = 450
+	_project_status.custom_minimum_size.x = 430
 	rows.add_child(_project_status)
-	_project_note = HUDTheme.label("", 17, HUDTheme.MUTED)
-	_project_note.custom_minimum_size.x = 450
+	_project_note = HUDTheme.label("", 16, HUDTheme.MUTED)
+	_project_note.custom_minimum_size.x = 430
 	_project_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rows.add_child(_project_note)
 	_project_action = _action_button("Chọn vị trí", "project_place", "park", "PrimaryButton")
@@ -885,68 +1081,203 @@ func set_growth_visible(enabled: bool) -> void:
 	_sync_toolbar()
 
 
+func _build_toast() -> void:
+	_toast = PanelContainer.new()
+	_toast.name = "Toast"
+	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	var style: StyleBoxFlat = HUDTheme.panel(Color(HUDTheme.INK, 0.9), 24, 0)
+	style.content_margin_left = 10
+	style.content_margin_right = 20
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
+	style.shadow_size = 8
+	_toast.add_theme_stylebox_override("panel", style)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 8)
+	_toast.add_child(row)
+	row.add_child(HUDTheme.badge("sparkle", 30, HUDTheme.GOLD))
+	_toast_label = HUDTheme.label("", 18, HUDTheme.SURFACE)
+	_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_toast_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_toast_label.max_lines_visible = 2
+	row.add_child(_toast_label)
+	_root.add_child(_toast)
+	_toast.hide()
+	_toast_timer = Timer.new()
+	_toast_timer.one_shot = true
+	_toast_timer.timeout.connect(_fade_toast)
+	add_child(_toast_timer)
+	_toast_label.resized.connect(_place_toast)
+	_toast.resized.connect(_place_toast)
+
+
+func _place_toast() -> void:
+	if _toast == null or _safe == null:
+		return
+	var width: float = minf(420.0, _toast_label.get_theme_font("font").get_string_size(_toast_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 4.0)
+	_toast_label.custom_minimum_size.x = maxf(80.0, width)
+	_toast.size = Vector2.ZERO
+	_toast.offset_left = -_toast.get_combined_minimum_size().x / 2.0
+	_toast.offset_right = _toast.get_combined_minimum_size().x / 2.0
+	_toast.offset_top = _safe.position.y + 92.0
+	_toast.pivot_offset = _toast.size / 2.0
+
+
 func _build_menu() -> void:
 	_overlay = PanelContainer.new()
+	_overlay.name = "Menu"
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_overlay.add_theme_stylebox_override("panel", HUDTheme.panel(Color(0.06, 0.15, 0.11, 0.75), 0, 24, false))
+	_overlay.add_theme_stylebox_override("panel", _scrim(0.25, 0.78))
 	_root.add_child(_overlay)
 	var center := CenterContainer.new()
 	_overlay.add_child(center)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 6)
+	center.add_child(column)
+	_title_block = VBoxContainer.new()
+	_title_block.add_theme_constant_override("separation", -6)
+	column.add_child(_title_block)
+	_menu_caption = HUDTheme.heading("CHỌN CÁCH CHƠI", 15, HUDTheme.GOLD)
+	_menu_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_menu_caption.add_theme_color_override("font_outline_color", Color(HUDTheme.INK, 0.8))
+	_menu_caption.add_theme_constant_override("outline_size", 6)
+	_title_block.add_child(_menu_caption)
+	var title: Label = HUDTheme.heading("Từ con đường nhỏ", 60, HUDTheme.SURFACE)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_outline_color", Color("1d3a28"))
+	title.add_theme_constant_override("outline_size", 16)
+	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.35))
+	title.add_theme_constant_override("shadow_offset_y", 6)
+	title.add_theme_constant_override("shadow_offset_x", 0)
+	_title_block.add_child(title)
 	var card := PanelContainer.new()
 	_menu_card = card
-	card.custom_minimum_size.x = 620
-	card.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.SURFACE, 24, 20))
-	center.add_child(card)
+	card.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.SURFACE, 30, 18))
+	column.add_child(card)
 	var copy := VBoxContainer.new()
-	copy.add_theme_constant_override("separation", 8)
+	copy.add_theme_constant_override("separation", 10)
 	card.add_child(copy)
-	_menu_caption = HUDTheme.label("CHỌN CÁCH CHƠI", 13, HUDTheme.GREEN)
-	copy.add_child(_menu_caption)
-	copy.add_child(HUDTheme.label("Từ con đường nhỏ", 32))
-	var modes := HBoxContainer.new()
-	copy.add_child(modes)
-	for mode: String in CitySlots.MODES:
-		var button: Button = HUDTheme.button(str(CitySlots.NAMES[mode]), "", "DockButton")
-		button.toggle_mode = true
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size.x = 180
-		button.add_theme_font_size_override("font_size", 20)
-		button.pressed.connect(select_play_mode.bind(mode))
-		modes.add_child(button)
-		_play_mode_buttons[mode] = button
-	_menu_subtitle = HUDTheme.label("", 17, HUDTheme.MUTED)
-	_menu_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_menu_subtitle.custom_minimum_size = Vector2(560, 50)
-	copy.add_child(_menu_subtitle)
-	_slot_status = HUDTheme.label("", 16, HUDTheme.MUTED)
-	copy.add_child(_slot_status)
-	var start_actions := HBoxContainer.new()
-	copy.add_child(start_actions)
-	_new = HUDTheme.button("Tạo chiến dịch", "home", "PrimaryButton")
-	_new.pressed.connect(func() -> void: action_requested.emit("new_" + selected_play_mode))
-	_continue = HUDTheme.button("Mở bản lưu", "city")
-	_continue.pressed.connect(func() -> void: action_requested.emit("open_" + selected_play_mode))
-	for button: Button in [_new, _continue]:
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		start_actions.add_child(button)
 	_menu_save = HBoxContainer.new()
-	_resume = _action_button("Tiếp tục hiện tại", "resume", "arrow", "PrimaryButton")
-	var save_current: Button = _action_button("Lưu hiện tại", "save")
+	_resume = _action_button("Tiếp tục chơi", "resume", "play", "PrimaryButton")
+	var save_current: Button = _action_button("Lưu hiện tại", "save", "save")
 	for button: Button in [_resume, save_current]:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 76
 		_menu_save.add_child(button)
 	copy.add_child(_menu_save)
+	var modes := HBoxContainer.new()
+	modes.add_theme_constant_override("separation", 12)
+	copy.add_child(modes)
+	for mode: String in CitySlots.MODES:
+		modes.add_child(_mode_card(mode))
+	var info := HBoxContainer.new()
+	copy.add_child(info)
+	_menu_subtitle = HUDTheme.label("", 16, HUDTheme.MUTED)
+	_menu_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_menu_subtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_menu_subtitle.custom_minimum_size = Vector2(420, 0)
+	info.add_child(_menu_subtitle)
+	_slot_status = HUDTheme.heading("", 15, HUDTheme.GREEN_DARK)
+	_slot_status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	info.add_child(_slot_status)
+	var start_actions := HBoxContainer.new()
+	copy.add_child(start_actions)
+	_new = HUDTheme.button("Tạo chiến dịch", "sparkle", "PrimaryButton")
+	_new.pressed.connect(func() -> void: action_requested.emit("new_" + selected_play_mode))
+	_continue = HUDTheme.button("Mở bản lưu", "play")
+	_continue.pressed.connect(func() -> void: action_requested.emit("open_" + selected_play_mode))
+	for button: Button in [_continue, _new]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 76
+		button.add_theme_font_size_override("font_size", 20)
+		start_actions.add_child(button)
+	var settings := HBoxContainer.new()
+	copy.add_child(settings)
 	_motion_toggle = CheckButton.new()
 	_motion_toggle.text = "Giảm chuyển động"
-	_motion_toggle.custom_minimum_size.y = 64
+	_motion_toggle.custom_minimum_size.y = 60
+	_motion_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_motion_toggle.toggled.connect(func(_enabled: bool) -> void: action_requested.emit("toggle_motion"))
-	copy.add_child(_motion_toggle)
+	settings.add_child(_motion_toggle)
 	_sound_toggle = CheckButton.new()
 	_sound_toggle.text = "Âm thanh"
-	_sound_toggle.custom_minimum_size.y = 64
+	_sound_toggle.custom_minimum_size.y = 60
+	_sound_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sound_toggle.button_pressed = true
 	_sound_toggle.toggled.connect(func(_enabled: bool) -> void: action_requested.emit("toggle_sound"))
-	copy.add_child(_sound_toggle)
+	settings.add_child(_sound_toggle)
+
+
+func _mode_card(mode: String) -> Button:
+	var look: Array = MODE_LOOK[mode]
+	var button: Button = HUDTheme.button("", "", "CardButton")
+	button.toggle_mode = true
+	button.custom_minimum_size = Vector2(236, 170)
+	button.accessibility_name = str(CitySlots.NAMES[mode])
+	button.tooltip_text = str(look[2])
+	button.pressed.connect(select_play_mode.bind(mode))
+	_play_mode_buttons[mode] = button
+	var content := VBoxContainer.new()
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	content.offset_left = 10
+	content.offset_right = -10
+	content.offset_top = 10
+	content.offset_bottom = -14
+	content.add_theme_constant_override("separation", 2)
+	button.add_child(content)
+	var art := PanelContainer.new()
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art.custom_minimum_size = Vector2(0, 112)
+	art.add_theme_stylebox_override("panel", HUDTheme.panel(look[1], 18, 0, false))
+	content.add_child(art)
+	_mode_art[mode] = art
+	var name_label: Label = HUDTheme.heading(str(CitySlots.NAMES[mode]), 22)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(name_label)
+	return button
+
+
+## Mode cards show real 3D models, rendered once into small textures.
+func _build_mode_art() -> void:
+	for mode: String in _mode_art:
+		var art: PanelContainer = _mode_art[mode]
+		if art.get_child_count() > 0:
+			continue
+		var preview := PREVIEW.new()
+		art.add_child(preview)
+		var model_name: String = str(MODE_LOOK[mode][0])
+		if model_name.is_empty():
+			preview.setup(_catalog[0].model, _catalog)
+		else:
+			for structure: Structure in _catalog:
+				if structure.resource_path.get_file().get_basename() == model_name:
+					preview.setup(structure.model)
+
+
+func _side_card() -> StyleBoxFlat:
+	var style: StyleBoxFlat = HUDTheme.panel(HUDTheme.SURFACE, 26, 18)
+	style.content_margin_top = 8
+	style.content_margin_right = 10
+	return style
+
+
+func _scrim(top: float, bottom: float) -> StyleBoxTexture:
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color(0.07, 0.1, 0.07, top))
+	gradient.set_color(1, Color(0.05, 0.08, 0.06, bottom))
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill_from = Vector2(0, 0)
+	texture.fill_to = Vector2(0, 1)
+	texture.width = 4
+	texture.height = 128
+	var style := StyleBoxTexture.new()
+	style.texture = texture
+	return style
 
 
 func set_placement_advice(message: String) -> void:
@@ -965,6 +1296,13 @@ func show_story(story: Dictionary) -> void:
 	_story_body.text = str(story.body)
 	_story_button.text = str(story.button)
 	_story_icon.texture = load("res://sprites/ui/%s.svg" % str(story.icon)) as Texture2D
+	var speaker_name: String = str(story.speaker).get_slice(" · ", 0).strip_edges()
+	var given: String = speaker_name.get_slice(" ", speaker_name.get_slice_count(" ") - 1)
+	_story_name.text = speaker_name
+	HUDTheme.set_display_text(_story_initial, given.substr(0, 1).to_upper())
+	var tint: Color = SPEAKER_COLORS.get(given, HUDTheme.WATER)
+	_story_avatar.add_theme_stylebox_override("panel", _avatar_style(tint))
+	_story_speaker.add_theme_color_override("font_color", tint.darkened(0.15))
 	close_catalog()
 	_story_overlay.show()
 	_toast.hide()
@@ -975,46 +1313,93 @@ func hide_story() -> void:
 	_story_id = ""
 
 
+func _avatar_style(tint: Color) -> StyleBoxFlat:
+	var style: StyleBoxFlat = HUDTheme.panel(tint, 60, 0)
+	style.border_color = HUDTheme.SURFACE
+	style.set_border_width_all(6)
+	style.shadow_size = 10
+	return style
+
+
 func _build_story() -> void:
 	_story_overlay = PanelContainer.new()
 	_story_overlay.name = "StoryOverlay"
 	_story_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_story_overlay.add_theme_stylebox_override("panel", HUDTheme.panel(Color(0.06, 0.15, 0.11, 0.72), 0, 24, false))
+	_story_overlay.add_theme_stylebox_override("panel", _scrim(0.05, 0.7))
 	_root.add_child(_story_overlay)
+	var stack := VBoxContainer.new()
+	_story_overlay.add_child(stack)
+	var push := Control.new()
+	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	push.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(push)
 	var center := CenterContainer.new()
-	_story_overlay.add_child(center)
+	stack.add_child(center)
+	var bottom_gap := Control.new()
+	bottom_gap.custom_minimum_size.y = 20
+	stack.add_child(bottom_gap)
 	_story_card = PanelContainer.new()
-	_story_card.custom_minimum_size.x = 700
-	_story_card.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.SURFACE, 28, 28))
+	_story_card.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	center.add_child(_story_card)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 0)
+	_story_card.add_child(row)
+	var speaker := VBoxContainer.new()
+	speaker.add_theme_constant_override("separation", 6)
+	speaker.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	speaker.custom_minimum_size.x = 140
+	row.add_child(speaker)
+	_story_avatar = PanelContainer.new()
+	_story_avatar.custom_minimum_size = Vector2(120, 120)
+	_story_avatar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_story_avatar.add_theme_stylebox_override("panel", _avatar_style(HUDTheme.WATER))
+	speaker.add_child(_story_avatar)
+	_story_initial = HUDTheme.number("M", 60, HUDTheme.SURFACE)
+	_story_initial.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_story_initial.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_story_avatar.add_child(_story_initial)
+	_story_name = HUDTheme.heading("", 22, HUDTheme.SURFACE)
+	_story_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_story_name.add_theme_color_override("font_outline_color", Color("1d3a28"))
+	_story_name.add_theme_constant_override("outline_size", 8)
+	speaker.add_child(_story_name)
+	row.add_child(BubbleTail.new())
+	var bubble := PanelContainer.new()
+	bubble.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.SURFACE, 28, 24))
+	row.add_child(bubble)
 	var copy := VBoxContainer.new()
-	copy.add_theme_constant_override("separation", 14)
-	_story_card.add_child(copy)
+	copy.add_theme_constant_override("separation", 6)
+	bubble.add_child(copy)
 	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 8)
 	copy.add_child(top)
-	_story_icon = TextureRect.new()
-	_story_icon.custom_minimum_size = Vector2(40, 40)
-	_story_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_story_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_story_icon.modulate = HUDTheme.GREEN
+	_story_icon = HUDTheme.icon_rect("home", 22, HUDTheme.GREEN)
 	top.add_child(_story_icon)
-	_story_caption = HUDTheme.label("", 16, HUDTheme.GREEN)
+	_story_caption = HUDTheme.heading("", 14, HUDTheme.GREEN)
 	_story_caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(_story_caption)
-	_story_title = HUDTheme.label("", 32)
+	_story_title = HUDTheme.heading("", 30)
 	_story_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_story_title.custom_minimum_size.x = 644
+	_story_title.custom_minimum_size.x = 620
 	copy.add_child(_story_title)
-	_story_speaker = HUDTheme.label("", 18, HUDTheme.GREEN)
+	_story_speaker = HUDTheme.label("", 15, HUDTheme.GREEN)
 	copy.add_child(_story_speaker)
-	_story_body = HUDTheme.label("", 21, HUDTheme.MUTED)
+	_story_body = HUDTheme.label("", 19, HUDTheme.INK)
 	_story_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_story_body.custom_minimum_size.x = 644
+	_story_body.custom_minimum_size.x = 620
 	copy.add_child(_story_body)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 10)
+	copy.add_child(actions)
+	var pause: Button = _action_button("Lưu và tạm dừng", "story_pause", "save")
+	pause.custom_minimum_size.x = 0
+	pause.add_theme_font_size_override("font_size", 17)
+	actions.add_child(pause)
 	_story_button = HUDTheme.button("", "arrow", "PrimaryButton")
+	_story_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_story_button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_story_button.pressed.connect(func() -> void: action_requested.emit("story_continue"))
-	copy.add_child(_story_button)
-	copy.add_child(_action_button("Lưu và tạm dừng", "story_pause"))
+	actions.add_child(_story_button)
 	_story_overlay.hide()
 
 
@@ -1022,6 +1407,26 @@ func _action_button(text: String, action: String, icon_name: String = "", variat
 	var button: Button = HUDTheme.button(text, icon_name, variation)
 	button.pressed.connect(func() -> void: action_requested.emit(action))
 	return button
+
+
+func _round_action(icon_name: String, action: String, description: String) -> Button:
+	var button: Button = HUDTheme.round_button(icon_name, description)
+	button.pressed.connect(func() -> void: action_requested.emit(action))
+	return button
+
+
+func _style_price(chip: PanelContainer, price: Label, lock: TextureRect, locked: bool, creative: bool) -> void:
+	var color: Color = Color("e9e3d3") if locked else (HUDTheme.MINT if creative else HUDTheme.GOLD)
+	var style: StyleBoxFlat = HUDTheme.panel(color, 12, 0, false)
+	style.content_margin_left = 10
+	style.content_margin_right = 10
+	style.content_margin_top = 2
+	style.content_margin_bottom = 2
+	chip.add_theme_stylebox_override("panel", style)
+	lock.visible = locked
+	HUDTheme.set_display_text(price, price.text)
+	price.add_theme_font_size_override("font_size", 15 if locked else 18)
+	price.add_theme_color_override("font_color", HUDTheme.MUTED if locked else (HUDTheme.GREEN_DARK if creative else Color("4a3208")))
 
 
 func _layout_safe_area() -> void:
@@ -1036,6 +1441,9 @@ func _layout_safe_area() -> void:
 			maximum = safe.end / display * size - Vector2(16, 10)
 	_safe.position = minimum
 	_safe.size = maximum - minimum
+	if _catalog_panel != null:
+		_catalog_panel.custom_minimum_size.x = clampf(_safe.size.x - 40.0, 640.0, 1100.0)
+	_place_toast()
 
 
 func _number(value: int) -> String:
