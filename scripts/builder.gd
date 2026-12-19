@@ -890,6 +890,8 @@ func placement_advice() -> String:
 		for home: Vector2i in economy.connected_home_cells:
 			if CityEconomy.park_covers(Vector2i(selected_cell.x, selected_cell.z), home):
 				served += 1
+		if CityEconomy.is_landmark(structure) and not map.is_creative():
+			return "Phục vụ %d nhà trong 3 ô · Du lịch +$%d/kỳ khi cạnh đường đã nối" % [served, structure.income]
 		return "Phục vụ %d nhà trong 3 ô · Vùng xanh là phạm vi tác dụng" % served
 	if structure.kind in [CityEconomy.HOUSING, CityEconomy.POWER, CityEconomy.WATER, CityEconomy.COMMERCE]:
 		if not economy._next_to_road(Vector2i(selected_cell.x, selected_cell.z)):
@@ -927,6 +929,8 @@ func describe_selected() -> String:
 		status = "Đường đã nối" if economy.connected_roads.has(Vector2i(selected_cell.x, selected_cell.z)) else "Đoạn đường chưa nối vào thành phố"
 	elif structure.kind == CityEconomy.HOUSING and status == "Đã nối đường":
 		status = economy.need(map)
+	elif CityEconomy.is_landmark(structure) and not map.is_creative():
+		return "%s · Du lịch +$%d/kỳ · Chi phí $%d/10 giây" % [status, structure.income if status == "Đã nối đường" else 0, structure.upkeep]
 	elif structure.kind == CityEconomy.COMMERCE:
 		return status + " · Trang trí thương mại, không thu/chi tiền" if map.is_creative() else "%s · Toàn thành phố có $%d nhu cầu/$%d năng lực bán hàng mỗi kỳ" % [status, economy.commercial_revenue(map.population), economy.commercial_income]
 	return "%s · Công suất/sức chứa %d · Miễn phí" % [status, structure.capacity] if map.is_creative() else "%s · Công suất/sức chứa %d · Chi phí $%d/10 giây" % [status, structure.capacity, structure.upkeep]

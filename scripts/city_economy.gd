@@ -91,6 +91,7 @@ func rebuild(map: DataMap, catalog: Array[Structure]) -> void:
 			if park_covers(cell.position, home):
 				community_squares += 1
 				break
+	tourism = _landmark_tourism(map, catalog)
 	_park_coverage = float(homes_with_park) / maxf(1.0, connected_houses)
 	target_population = mini(housing_capacity, mini(power, water))
 	var coverage: float = minf(1.0, float(target_population) / maxf(1.0, housing_capacity))
@@ -118,7 +119,7 @@ func step(map: DataMap) -> bool:
 
 
 func revenue(population: int) -> int:
-	return int(population * 0.5 * happiness / 100.0) + commercial_revenue(population)
+	return int(population * 0.5 * happiness / 100.0) + commercial_revenue(population) + tourism_revenue(population)
 
 
 func commercial_revenue(population: int) -> int:
@@ -154,3 +155,30 @@ func _next_to_road(position: Vector2i) -> bool:
 	return false
 
 
+# --- World landmarks ---------------------------------------------------------------
+# Landmarks (structures/landmark-*) are parks (kind PARK) for nearby homes, so all park
+# rules, previews and overlays apply unchanged. On top, each one next to a connected
+# road brings visitors: its `income` is added to every budget cycle while the city has
+# residents. Nothing here changes for cities without landmarks.
+
+const LANDMARK_PREFIX: String = "landmark-"
+
+## Tourism from reachable landmarks, per budget cycle (before the resident check).
+var tourism: int = 0
+
+
+static func is_landmark(structure: Structure) -> bool:
+	return structure != null and structure.resource_path.get_file().begins_with(LANDMARK_PREFIX)
+
+
+func tourism_revenue(population: int) -> int:
+	return tourism if population > 0 else 0
+
+
+func _landmark_tourism(map: DataMap, catalog: Array[Structure]) -> int:
+	var total: int = 0
+	for cell: DataStructure in map.structures:
+		var structure: Structure = catalog[cell.structure]
+		if is_landmark(structure) and structure.kind == PARK and _next_to_road(cell.position):
+			total += maxi(0, structure.income)
+	return total
