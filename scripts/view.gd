@@ -10,6 +10,15 @@ const SPEED: float = 12.0
 const PAN_LIMIT: float = 18.0
 const MIN_ZOOM: float = 22.0
 const MAX_ZOOM: float = 160.0
+## Pan feel: how far the map can be pulled past its edge, how fast a flick glides to rest,
+## and the double-tap zoom step. Reduced motion turns off glide and rubber banding.
+const RUBBER: float = 2.2
+const GLIDE_DECAY: float = 4.2
+const MAX_GLIDE: float = 32.0
+const FLICK_WINDOW_USEC: int = 90000
+const DOUBLE_TAP_MSEC: int = 320
+const DOUBLE_TAP_DISTANCE: float = 44.0
+const DOUBLE_TAP_ZOOM: float = 0.68
 var camera_position: Vector3 = Vector3.ZERO
 var camera_rotation: Vector3 = Vector3.ZERO
 var zoom: float = 42.0
@@ -18,6 +27,12 @@ var input_enabled: bool = true
 var road_drawing: bool = false
 var _drawing_pointer: int = -2
 var _touches_down: Dictionary = {}
+var _glide := Vector3.ZERO
+var _overscroll := Vector3.ZERO
+var _pan_velocity := Vector3.ZERO
+var _last_pan_usec: int = 0
+var _last_tap_msec: int = -100000
+var _last_tap_position := Vector2.ZERO
 @onready var camera: Camera3D = $Camera
 
 
@@ -32,10 +47,40 @@ func _process(delta: float) -> void:
 		var direction := Input.get_vector("camera_left", "camera_right", "camera_forward", "camera_back")
 		camera_position += Vector3(direction.x, 0.0, direction.y).rotated(Vector3.UP, rotation.y) * SPEED * delta
 		_clamp_pan()
+		if _glide != Vector3.ZERO and gesture.points.is_empty():
+			_advance_glide(delta)
+	if _overscroll != Vector3.ZERO and gesture.points.is_empty():
+		# Spring back from past the edge once the finger lets go.
+		_overscroll *= exp(-9.0 * delta)
+		if _overscroll.length_squared() < 0.0001:
+			_overscroll = Vector3.ZERO
 	var weight: float = 1.0 - exp(-10.0 * delta)
-	position = position.lerp(camera_position, weight)
+	position = position.lerp(camera_position + _soft(_overscroll), weight)
 	rotation_degrees = rotation_degrees.lerp(camera_rotation, weight)
-	camera.position = camera.position.lerp(Vector3(0, 0, zoom), weight)
+	camera.position = camera.position.lerp(Vector3(0, 0, zoom), 1.0 - exp(-8.0 * delta))
+
+
+func _advance_glide(delta: float) -> void:
+	var raw: Vector3 = camera_position + _glide * delta
+	camera_position = raw
+	_clamp_pan()
+	var excess: Vector3 = raw - camera_position
+	# Hitting the edge turns the remaining glide into a small rubber-band bounce.
+	if excess.x != 0.0:
+		_overscroll.x += excess.x * 4.0
+		_glide.x = 0.0
+	if excess.z != 0.0:
+		_overscroll.z += excess.z * 4.0
+		_glide.z = 0.0
+	_glide *= exp(-GLIDE_DECAY * delta)
+	if _glide.length_squared() < 0.01:
+		_glide = Vector3.ZERO
+
+
+## Diminishing pull past the pan limit (never more than RUBBER world units).
+static func _soft(overscroll: Vector3) -> Vector3:
+	return Vector3(signf(overscroll.x) * RUBBER * (1.0 - exp(-absf(overscroll.x) / RUBBER)), 0.0,
+		signf(overscroll.z) * RUBBER * (1.0 - exp(-absf(overscroll.z) / RUBBER)))
 
 
 func _input(event: InputEvent) -> void:
@@ -101,13 +146,22 @@ func rotate_camera() -> void:
 
 
 func center_camera() -> void:
+	stop_motion()
 	camera_position = Vector3.ZERO
+
+
+## Drop any glide or edge pull, e.g. when code moves the camera on purpose.
+func stop_motion() -> void:
+	_glide = Vector3.ZERO
+	_overscroll = Vector3.ZERO
+	_pan_velocity = Vector3.ZERO
 
 
 func frame_cells(cells: Array[Vector3i], immediate: bool = false) -> void:
 	if cells.is_empty():
 		center_camera()
 		return
+	stop_motion()
 	var bounds := AABB(Vector3(cells[0]) - Vector3(0.75, 0, 0.75), Vector3(1.5, 3.0, 1.5))
 	for cell: Vector3i in cells:
 		bounds = bounds.merge(AABB(Vector3(cell) - Vector3(0.75, 0, 0.75), Vector3(1.5, 3.0, 1.5)))
@@ -137,6 +191,7 @@ func _clamp_pan() -> void:
 
 
 func focus_cell(cell: Vector2i, immediate: bool = false) -> void:
+	stop_motion()
 	camera_position = Vector3(cell.x, 0.0, cell.y)
 	if immediate:
 		position = camera_position
@@ -152,9 +207,40 @@ func _apply_gesture(change: Dictionary) -> void:
 			camera.position.z = zoom
 		var after: Variant = plane.intersects_ray(camera.project_ray_origin(change["to"]), camera.project_ray_normal(change["to"]))
 		if before != null and after != null:
-			camera_position = position + (before - after)
+			var shift: Vector3 = before - after
+			var raw: Vector3 = position - _soft(_overscroll) + _overscroll + shift
+			camera_position = raw
 			_clamp_pan()
-			position = camera_position
+			# Past the edge the map follows the finger with growing resistance.
+			_overscroll = Vector3.ZERO if CityFeedback.motion_reduced else raw - camera_position
+			position = camera_position + _soft(_overscroll)
+			if not change.has("zoom"):
+				_track_velocity(shift)
+
+
+func _track_velocity(shift: Vector3) -> void:
+	var now: int = Time.get_ticks_usec()
+	var elapsed: float = (now - _last_pan_usec) / 1000000.0
+	_last_pan_usec = now
+	if elapsed <= 0.0 or elapsed > 0.1:
+		_pan_velocity = Vector3.ZERO
+		return
+	_pan_velocity = _pan_velocity.lerp(shift / maxf(elapsed, 0.008), 0.5)
+
+
+## Zoom one step in toward a double-tapped point, keeping that point under the finger.
+func zoom_step_at(screen_position: Vector2) -> void:
+	var ground: Variant = Plane(Vector3.UP, 0.0).intersects_ray(camera.project_ray_origin(screen_position), camera.project_ray_normal(screen_position))
+	var previous: float = zoom
+	set_zoom(zoom * DOUBLE_TAP_ZOOM)
+	if ground != null and previous > 0.0:
+		var point: Vector3 = ground
+		camera_position = Vector3(point.x, camera_position.y, point.z) + (camera_position - Vector3(point.x, camera_position.y, point.z)) * (zoom / previous)
+		_clamp_pan()
+	stop_motion()
+	if CityFeedback.motion_reduced:
+		position = camera_position
+		camera.position = Vector3(0, 0, zoom)
 
 
 func _discard_released(id: int, old_point: Variant) -> void:
@@ -172,6 +258,9 @@ func _discard_pointer(id: int) -> void:
 
 
 func _press_pointer(id: int, screen_position: Vector2) -> void:
+	# Touching the map catches a gliding camera.
+	_glide = Vector3.ZERO
+	_pan_velocity = Vector3.ZERO
 	gesture.press(id, screen_position)
 	if _touches_down.size() > 1:
 		_mark_multiple_touches()
@@ -201,11 +290,22 @@ func _drag_pointer(id: int, screen_position: Vector2) -> void:
 
 func _release_pointer(id: int, screen_position: Vector2) -> void:
 	var tap: bool = gesture.release(id, screen_position)
+	if gesture.points.is_empty() and not tap and _drawing_pointer != id and not CityFeedback.motion_reduced \
+			and Time.get_ticks_usec() - _last_pan_usec < FLICK_WINDOW_USEC and _pan_velocity.length() > 1.5:
+		_glide = _pan_velocity.limit_length(MAX_GLIDE)
+	_pan_velocity = Vector3.ZERO
 	if _drawing_pointer == id:
 		_drawing_pointer = -2
 		road_updated.emit(screen_position)
 	elif tap and not road_drawing:
 		world_tapped.emit(screen_position)
+		var now: int = Time.get_ticks_msec()
+		if now - _last_tap_msec < DOUBLE_TAP_MSEC and screen_position.distance_to(_last_tap_position) < DOUBLE_TAP_DISTANCE:
+			_last_tap_msec = -100000
+			zoom_step_at(screen_position)
+		else:
+			_last_tap_msec = now
+			_last_tap_position = screen_position
 
 
 func reset_gestures() -> void:
@@ -214,6 +314,8 @@ func reset_gestures() -> void:
 	_drawing_pointer = -2
 	gesture.reset()
 	_touches_down.clear()
+	_glide = Vector3.ZERO
+	_pan_velocity = Vector3.ZERO
 
 
 func _mark_multiple_touches() -> void:

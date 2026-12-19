@@ -150,7 +150,7 @@ func _traffic(game: Node3D, runner: Node) -> void:
 	b.simulation_enabled = false
 	_check.call(SaveStore.encode(b.snapshot(), b.structures) == before, "traffic, pause and reduced motion never mutate economic or campaign state")
 	traffic.update_population(100000)
-	_check.call(traffic.cars.size() == CityTraffic.MAX_CARS, "traffic stays capped even with a very large supported population")
+	_check.call(traffic.cars.size() == traffic.capacity() and traffic.capacity() <= CityTraffic.MAX_CARS, "traffic stays capped (by road length and the global limit) even with a very large supported population")
 	b.gridmap.set_cell_item(Vector3i(3, 0, 1), GridMap.INVALID_CELL_ITEM)
 	b._rebuild_economy()
 	b.changed.emit()
