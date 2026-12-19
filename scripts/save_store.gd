@@ -2,7 +2,7 @@ class_name SaveStore
 extends RefCounted
 ## Validate into a new map first; never discard the live city on read failure.
 
-const VERSION: int = 5
+const VERSION: int = 6
 
 
 static func encode(map: DataMap, catalog: Array[Structure]) -> Dictionary:
@@ -20,7 +20,9 @@ static func encode(map: DataMap, catalog: Array[Structure]) -> Dictionary:
 		"seen_stories": map.seen_stories.duplicate(),
 		"stable_cycles": map.stable_cycles, "shortage_seconds": map.shortage_seconds,
 		"water_level": snappedf(map.water_level, 0.01),
-		"terrain": CityTerrain.encode_heights(map.terrain_heights)}
+		"terrain": CityTerrain.encode_heights(map.terrain_heights),
+		"decorations": CityDecorations.encode(_kept_decorations(map)),
+		"history": Array(map.history)}
 
 
 static func decode(value: Variant, catalog: Array[Structure]) -> DataMap:
@@ -94,6 +96,8 @@ static func decode(value: Variant, catalog: Array[Structure]) -> DataMap:
 		cell.structure = ids[entry["id"]]
 		cell.structure_id = entry["id"]
 		result.structures.append(cell)
+	if int(document["schema_version"]) >= 6 and (not _read_decorations(document, result, occupied) or not _read_history(document, result)):
+		return null
 	return result
 
 
@@ -183,6 +187,51 @@ static func _read_terrain(document: Dictionary, result: DataMap) -> bool:
 		result.terrain_heights = CityTerrain.decode_heights(str(text))
 		if result.terrain_heights.is_empty():
 			return false
+	return true
+
+
+## Only decorations on free owned land are written (building clears its cell anyway).
+static func _kept_decorations(map: DataMap) -> PackedByteArray:
+	var built: Dictionary = {}
+	for cell: DataStructure in map.structures:
+		built[cell.position] = true
+	var kept := PackedByteArray()
+	var bytes: PackedByteArray = map.decorations
+	for offset: int in range(0, bytes.size() - CityDecorations.RECORD + 1, CityDecorations.RECORD):
+		var point: Vector2 = CityDecorations.record_point(bytes, offset)
+		var cell := Vector2i(roundi(point.x), roundi(point.y))
+		if bytes[offset + 4] < CityDecorations.KIND_COUNT and not built.has(cell) and CityDevelopment.owns(map, cell):
+			kept.append_array(bytes.slice(offset, offset + CityDecorations.RECORD))
+		if kept.size() >= CityDecorations.CAP * CityDecorations.RECORD:
+			break
+	return kept
+
+
+## v6: painted decorations, each on free land inside the owned plot.
+static func _read_decorations(document: Dictionary, result: DataMap, occupied: Dictionary) -> bool:
+	var bytes: Variant = CityDecorations.decode(document.get("decorations"))
+	if not bytes is PackedByteArray:
+		return false
+	for offset: int in range(0, (bytes as PackedByteArray).size(), CityDecorations.RECORD):
+		var point: Vector2 = CityDecorations.record_point(bytes, offset)
+		var cell := Vector2i(roundi(point.x), roundi(point.y))
+		if occupied.has(cell) or not CityDevelopment.owns(result, cell):
+			return false
+	result.decorations = bytes
+	return true
+
+
+## v6: stats samples, whole triples within each value's range.
+static func _read_history(document: Dictionary, result: DataMap) -> bool:
+	var values: Variant = document.get("history")
+	if not values is Array or (values as Array).size() > CityStats.LIMIT * CityStats.FIELDS or (values as Array).size() % CityStats.FIELDS != 0:
+		return false
+	var history := PackedInt32Array()
+	for i: int in range((values as Array).size()):
+		if not _integer(values[i], 0, CityStats.MAXIMA[i % CityStats.FIELDS]):
+			return false
+		history.append(int(values[i]))
+	result.history = history
 	return true
 
 
