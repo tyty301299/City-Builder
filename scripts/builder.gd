@@ -298,7 +298,7 @@ func confirm_selection() -> void:
 		var plan: Dictionary = upgrade_plan()
 		map.cash -= int(plan.cost)
 		gridmap.set_cell_item(_upgrade_cell, _upgrade_target, _upgrade_orientation)
-		feedback.placed(Vector2i(_upgrade_cell.x, _upgrade_cell.z))
+		feedback.upgraded(Vector2i(_upgrade_cell.x, _upgrade_cell.z))
 		_clear_edit_preview()
 		mode = Mode.VIEW
 		notice.emit("Đã nâng cấp nhà · Miễn phí" if map.is_creative() else "Đã nâng cấp nhà · -$%d" % plan.cost)
@@ -323,6 +323,7 @@ func confirm_selection() -> void:
 		var previous: int = gridmap.get_cell_item(selected_cell)
 		var amount: int = 0 if map.is_creative() else BuildRules.refund(structures[previous].price)
 		map.cash = mini(2000000000, map.cash + amount)
+		feedback.demolishing(selected_cell)
 		gridmap.set_cell_item(selected_cell, GridMap.INVALID_CELL_ITEM)
 		Audio.play("sounds/removal-a.ogg", -20)
 		notice.emit("Đã dỡ bỏ công trình · Miễn phí" if map.is_creative() else "Đã bán công trình · +$%d" % amount)

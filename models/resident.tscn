@@ -1,46 +1,130 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=20 format=3]
 
-[sub_resource type="StandardMaterial3D" id="Mat_shirt"]
+[sub_resource type="StandardMaterial3D" id="Shirt"]
 albedo_color = Color(0.24, 0.53, 0.53, 1)
-roughness = 0.85
 
-[sub_resource type="StandardMaterial3D" id="Mat_skin"]
-albedo_color = Color(0.82, 0.59, 0.38, 1)
-roughness = 0.85
+[sub_resource type="StandardMaterial3D" id="Skin"]
+albedo_color = Color(0.86, 0.64, 0.45, 1)
 
-[sub_resource type="StandardMaterial3D" id="Mat_trousers"]
+[sub_resource type="StandardMaterial3D" id="Trousers"]
 albedo_color = Color(0.16, 0.24, 0.29, 1)
-roughness = 0.85
 
-[sub_resource type="BoxMesh" id="Mesh_body"]
-material = SubResource("Mat_shirt")
-size = Vector3(0.105, 0.135, 0.07)
+[sub_resource type="StandardMaterial3D" id="Hair"]
+albedo_color = Color(0.14, 0.11, 0.1, 1)
 
-[sub_resource type="SphereMesh" id="Mesh_head"]
-material = SubResource("Mat_skin")
-radius = 0.047
-height = 0.094
+[sub_resource type="StandardMaterial3D" id="Straw"]
+albedo_color = Color(0.93, 0.85, 0.62, 1)
+
+[sub_resource type="StandardMaterial3D" id="Cap"]
+albedo_color = Color(0.84, 0.29, 0.2, 1)
+
+[sub_resource type="BoxMesh" id="BodyMesh"]
+material = SubResource("Shirt")
+size = Vector3(0.1, 0.12, 0.066)
+
+[sub_resource type="BoxMesh" id="ArmMesh"]
+material = SubResource("Shirt")
+size = Vector3(0.026, 0.1, 0.034)
+
+[sub_resource type="BoxMesh" id="HipMesh"]
+material = SubResource("Trousers")
+size = Vector3(0.096, 0.03, 0.062)
+
+[sub_resource type="BoxMesh" id="LegMesh"]
+material = SubResource("Trousers")
+size = Vector3(0.036, 0.09, 0.046)
+
+[sub_resource type="SphereMesh" id="HeadMesh"]
+material = SubResource("Skin")
+radius = 0.045
+height = 0.09
 radial_segments = 12
 rings = 6
 
-[sub_resource type="BoxMesh" id="Mesh_leg"]
-material = SubResource("Mat_trousers")
-size = Vector3(0.035, 0.09, 0.05)
+[sub_resource type="SphereMesh" id="HairMesh"]
+material = SubResource("Hair")
+radius = 0.048
+height = 0.05
+radial_segments = 12
+rings = 4
+is_hemisphere = true
 
-[node name="resident" type="Node3D"]
+[sub_resource type="BoxMesh" id="HairBackMesh"]
+material = SubResource("Hair")
+size = Vector3(0.08, 0.06, 0.03)
 
-[node name="Body" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.17, 0)
-mesh = SubResource("Mesh_body")
+[sub_resource type="CylinderMesh" id="NonLaMesh"]
+material = SubResource("Straw")
+top_radius = 0.003
+bottom_radius = 0.088
+height = 0.052
+radial_segments = 14
+rings = 1
+
+[sub_resource type="SphereMesh" id="CapMesh"]
+material = SubResource("Cap")
+radius = 0.05
+height = 0.05
+radial_segments = 12
+rings = 4
+is_hemisphere = true
+
+[sub_resource type="BoxMesh" id="BrimMesh"]
+material = SubResource("Cap")
+size = Vector3(0.06, 0.008, 0.05)
+
+[node name="Resident" type="Node3D"]
+
+[node name="ShirtBody" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.16, 0)
+mesh = SubResource("BodyMesh")
+
+[node name="ShirtArmLeft" type="MeshInstance3D" parent="."]
+position = Vector3(0.064, 0.165, 0)
+mesh = SubResource("ArmMesh")
+
+[node name="ShirtArmRight" type="MeshInstance3D" parent="."]
+position = Vector3(-0.064, 0.165, 0)
+mesh = SubResource("ArmMesh")
+
+[node name="Hip" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.103, 0)
+mesh = SubResource("HipMesh")
 
 [node name="Head" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.285, 0)
-mesh = SubResource("Mesh_head")
+position = Vector3(0, 0.27, 0)
+mesh = SubResource("HeadMesh")
 
-[node name="LegLeft" type="MeshInstance3D" parent="."]
-position = Vector3(-0.028, 0.057, 0)
-mesh = SubResource("Mesh_leg")
+[node name="HairTop" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.276, -0.004)
+mesh = SubResource("HairMesh")
 
-[node name="LegRight" type="MeshInstance3D" parent="."]
-position = Vector3(0.028, 0.057, 0)
-mesh = SubResource("Mesh_leg")
+[node name="HairBack" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.262, -0.026)
+mesh = SubResource("HairBackMesh")
+
+[node name="HatNonLa" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.318, 0)
+mesh = SubResource("NonLaMesh")
+
+[node name="HatCap" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.28, -0.002)
+mesh = SubResource("CapMesh")
+
+[node name="HatCapBrim" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.284, 0.05)
+mesh = SubResource("BrimMesh")
+
+[node name="LegLeft" type="Node3D" parent="."]
+position = Vector3(-0.026, 0.1, 0)
+
+[node name="LegMesh" type="MeshInstance3D" parent="LegLeft"]
+position = Vector3(0, -0.045, 0)
+mesh = SubResource("LegMesh")
+
+[node name="LegRight" type="Node3D" parent="."]
+position = Vector3(0.026, 0.1, 0)
+
+[node name="LegMesh" type="MeshInstance3D" parent="LegRight"]
+position = Vector3(0, -0.045, 0)
+mesh = SubResource("LegMesh")
