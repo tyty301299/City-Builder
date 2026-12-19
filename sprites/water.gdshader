@@ -7,6 +7,25 @@ uniform vec3 deep_color : source_color = vec3(0.24, 0.55, 0.57);
 uniform vec3 shallow_color : source_color = vec3(0.46, 0.72, 0.68);
 uniform vec3 sky_color : source_color = vec3(0.96, 0.87, 0.72);
 uniform float flow = 1.0;
+// Rain on the river (CityDaylight, 0..1): duller water and little rings where drops land.
+uniform float rain = 0.0;
+
+float hash(vec2 p) {
+	p = fract(p * vec2(127.1, 311.7));
+	p += dot(p, p + 19.19);
+	return fract(p.x * p.y);
+}
+
+// Expanding rings from drops on a 0.5 m grid, each on its own clock.
+float drops(vec2 p, float t) {
+	vec2 cell = floor(p * 2.0);
+	vec2 local = fract(p * 2.0) - 0.5;
+	float h = hash(cell);
+	float age = fract(t * 0.8 + h);
+	vec2 centre = vec2(hash(cell + 3.7), hash(cell + 8.1)) * 0.5 - 0.25;
+	float ring = 1.0 - smoothstep(0.0, 0.04, abs(length(local - centre) - age * 0.3));
+	return ring * (1.0 - age);
+}
 
 void fragment() {
 	float across = abs(UV.x - 0.5) * 2.0;
@@ -20,6 +39,11 @@ void fragment() {
 	color += vec3(0.55, 0.5, 0.4) * glint * 0.35;
 	// Foam line where water meets the bank.
 	color = mix(color, vec3(0.86, 0.9, 0.84), smoothstep(0.9, 0.99, across) * 0.6);
+	if (rain > 0.001) {
+		vec2 surface = vec2(UV.x * 6.0, UV.y);
+		color = mix(color, color * 0.82 + vec3(0.04, 0.05, 0.06), rain * 0.6);
+		color += vec3(0.5, 0.55, 0.6) * drops(surface, t) * rain * 0.3;
+	}
 	ALBEDO = color;
 	ROUGHNESS = 0.18;
 	SPECULAR = 0.6;
