@@ -318,7 +318,7 @@ func _save_building(file: String, node_name: String, kit: Kit) -> void:
 	visual.owner = root
 	var scene := PackedScene.new()
 	scene.pack(root)
-	ResourceSaver.save(scene, OUT + file + ".tscn")
+	_save_stable(scene, OUT + file + ".tscn")
 	root.free()
 	_report.append("%s: %d triangles, %s" % [file, kit.triangles(), mesh.get_aabb()])
 
@@ -928,9 +928,20 @@ func _save_scene(root: Node3D, file: String) -> void:
 	_own(root, root)
 	var scene := PackedScene.new()
 	scene.pack(root)
-	ResourceSaver.save(scene, file)
+	_save_stable(scene, file)
 	root.free()
 	_report.append("%s saved" % file)
+
+
+## Saves a scene without the random per-node unique ids, so re-running the forge
+## only changes files whose models really changed.
+static func _save_stable(scene: PackedScene, path: String) -> void:
+	ResourceSaver.save(scene, path)
+	var text: String = FileAccess.get_file_as_string(path)
+	var pattern := RegEx.create_from_string(" unique_id=\\d+")
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(pattern.sub(text, "", true))
+	file.close()
 
 
 static func _own(node: Node, owner: Node) -> void:

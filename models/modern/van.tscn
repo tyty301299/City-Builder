@@ -96,60 +96,60 @@ size = Vector3(0.032, 0.016, 0.008)
 material = SubResource("StandardMaterial3D_jqlmn")
 size = Vector3(0.03, 0.016, 0.008)
 
-[node name="Van" type="Node3D" unique_id=2117227319]
+[node name="Van" type="Node3D"]
 
-[node name="Under" type="MeshInstance3D" parent="." unique_id=1346690452]
+[node name="Under" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
 mesh = SubResource("BoxMesh_upxo7")
 
-[node name="Body" type="MeshInstance3D" parent="." unique_id=612958844]
+[node name="Body" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.145, -0.04)
 mesh = SubResource("BoxMesh_5xgd6")
 
-[node name="Nose" type="MeshInstance3D" parent="." unique_id=308900214]
+[node name="Nose" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0.14)
 mesh = SubResource("BoxMesh_ckhw6")
 
-[node name="Glass" type="MeshInstance3D" parent="." unique_id=523918399]
+[node name="Glass" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.9393727, 0.3428978, 0, -0.3428978, 0.9393727, 0, 0.17, 0.11)
 mesh = SubResource("BoxMesh_sojip")
 
-[node name="PaintStripe" type="MeshInstance3D" parent="." unique_id=1098422592]
+[node name="PaintStripe" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15, -0.05)
 mesh = SubResource("BoxMesh_wv7dj")
 
-[node name="Bumper" type="MeshInstance3D" parent="." unique_id=1596729174]
+[node name="Bumper" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.058, 0)
 mesh = SubResource("BoxMesh_snpqo")
 
-[node name="Wheel" type="MeshInstance3D" parent="." unique_id=764706031]
+[node name="Wheel" type="MeshInstance3D" parent="."]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, -0.076, 0.036, 0.12)
 mesh = SubResource("CylinderMesh_3qnk8")
 
-[node name="@MeshInstance3D@17" type="MeshInstance3D" parent="." unique_id=816594174]
+[node name="@MeshInstance3D@17" type="MeshInstance3D" parent="."]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0.076, 0.036, 0.12)
 mesh = SubResource("CylinderMesh_opmey")
 
-[node name="@MeshInstance3D@18" type="MeshInstance3D" parent="." unique_id=495070827]
+[node name="@MeshInstance3D@18" type="MeshInstance3D" parent="."]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, -0.076, 0.036, -0.12)
 mesh = SubResource("CylinderMesh_s43ww")
 
-[node name="@MeshInstance3D@19" type="MeshInstance3D" parent="." unique_id=996096689]
+[node name="@MeshInstance3D@19" type="MeshInstance3D" parent="."]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0.076, 0.036, -0.12)
 mesh = SubResource("CylinderMesh_e0axw")
 
-[node name="LampFront" type="MeshInstance3D" parent="." unique_id=1756958592]
+[node name="LampFront" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.06, 0.1, 0.182)
 mesh = SubResource("BoxMesh_jy7v2")
 
-[node name="TailLight" type="MeshInstance3D" parent="." unique_id=1210830653]
+[node name="TailLight" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.06, 0.1, -0.182)
 mesh = SubResource("BoxMesh_f2d11")
 
-[node name="@MeshInstance3D@20" type="MeshInstance3D" parent="." unique_id=1477313361]
+[node name="@MeshInstance3D@20" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.06, 0.1, 0.182)
 mesh = SubResource("BoxMesh_3p3wv")
 
-[node name="@MeshInstance3D@21" type="MeshInstance3D" parent="." unique_id=2018535334]
+[node name="@MeshInstance3D@21" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.06, 0.1, -0.182)
 mesh = SubResource("BoxMesh_kbg6m")

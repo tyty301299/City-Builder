@@ -142,117 +142,117 @@ size = Vector3(0.034, 0.046, 0.044)
 material = SubResource("StandardMaterial3D_3uop1")
 size = Vector3(0.038, 0.016, 0.056)
 
-[node name="Resident" type="Node3D" unique_id=1864706095]
+[node name="Resident" type="Node3D"]
 
-[node name="ShirtBody" type="MeshInstance3D" parent="." unique_id=1021844745]
+[node name="ShirtBody" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.16, 0)
 mesh = SubResource("BoxMesh_ei82n")
 
-[node name="ShirtArmLeft" type="MeshInstance3D" parent="." unique_id=492524216]
+[node name="ShirtArmLeft" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.064, 0.165, 0)
 mesh = SubResource("BoxMesh_4xwli")
 
-[node name="ShirtArmRight" type="MeshInstance3D" parent="." unique_id=495328407]
+[node name="ShirtArmRight" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.064, 0.165, 0)
 mesh = SubResource("BoxMesh_1dnju")
 
-[node name="HeadHandLeft" type="MeshInstance3D" parent="." unique_id=1182742751]
+[node name="HeadHandLeft" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.064, 0.105, 0)
 mesh = SubResource("BoxMesh_hleyj")
 
-[node name="HeadHandRight" type="MeshInstance3D" parent="." unique_id=795108415]
+[node name="HeadHandRight" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.064, 0.105, 0)
 mesh = SubResource("BoxMesh_515m1")
 
-[node name="Hip" type="MeshInstance3D" parent="." unique_id=1074665343]
+[node name="Hip" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.103, 0)
 mesh = SubResource("BoxMesh_7vy2j")
 
-[node name="Head" type="MeshInstance3D" parent="." unique_id=1643005008]
+[node name="Head" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.27, 0)
 mesh = SubResource("SphereMesh_mgeaq")
 
-[node name="HairTop" type="MeshInstance3D" parent="." unique_id=1091610570]
+[node name="HairTop" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.276, -0.004)
 mesh = SubResource("SphereMesh_s4epj")
 
-[node name="HairBack" type="MeshInstance3D" parent="." unique_id=1415417421]
+[node name="HairBack" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.262, -0.026)
 mesh = SubResource("BoxMesh_1wgew")
 
-[node name="HairLong" type="MeshInstance3D" parent="." unique_id=408628860]
+[node name="HairLong" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.235, -0.03)
 mesh = SubResource("BoxMesh_o226d")
 
-[node name="HatCap" type="MeshInstance3D" parent="." unique_id=432793347]
+[node name="HatCap" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.28, -0.002)
 mesh = SubResource("SphereMesh_cj74t")
 
-[node name="HatCapBrim" type="MeshInstance3D" parent="." unique_id=128554848]
+[node name="HatCapBrim" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.284, 0.05)
 mesh = SubResource("BoxMesh_ef1t7")
 
-[node name="Bag" type="MeshInstance3D" parent="." unique_id=434297787]
+[node name="Bag" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.175, -0.05)
 mesh = SubResource("BoxMesh_jbmwe")
 
-[node name="Dog" type="Node3D" parent="." unique_id=1077435226]
+[node name="Dog" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.11, 0, 0.07)
 
-[node name="DogBody" type="MeshInstance3D" parent="Dog" unique_id=1698603749]
+[node name="DogBody" type="MeshInstance3D" parent="Dog"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.052, 0)
 mesh = SubResource("BoxMesh_ktb5w")
 
-[node name="DogHead" type="MeshInstance3D" parent="Dog" unique_id=1666406925]
+[node name="DogHead" type="MeshInstance3D" parent="Dog"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0.05)
 mesh = SubResource("BoxMesh_ye6hh")
 
-[node name="DogEars" type="MeshInstance3D" parent="Dog" unique_id=1506173535]
+[node name="DogEars" type="MeshInstance3D" parent="Dog"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0.045)
 mesh = SubResource("BoxMesh_umob2")
 
-[node name="DogLegsFront" type="MeshInstance3D" parent="Dog" unique_id=1040435395]
+[node name="DogLegsFront" type="MeshInstance3D" parent="Dog"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.017, 0.03)
 mesh = SubResource("BoxMesh_gau03")
 
-[node name="DogLegsBack" type="MeshInstance3D" parent="Dog" unique_id=2105509710]
+[node name="DogLegsBack" type="MeshInstance3D" parent="Dog"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.017, -0.03)
 mesh = SubResource("BoxMesh_v5fkb")
 
-[node name="DogTail" type="MeshInstance3D" parent="Dog" unique_id=1512154108]
+[node name="DogTail" type="MeshInstance3D" parent="Dog"]
 transform = Transform3D(1, 0, 0, 0, 0.87758255, 0.47942555, 0, -0.47942555, 0.87758255, 0, 0.08, -0.045)
 mesh = SubResource("BoxMesh_cdpq1")
 
-[node name="DogLead" type="MeshInstance3D" parent="Dog" unique_id=982122695]
+[node name="DogLead" type="MeshInstance3D" parent="Dog"]
 transform = Transform3D(0.73168886, -0.29648936, -0.61377966, 0, 0.90044713, -0.43496552, 0.6816388, 0.31825942, 0.65884715, -0.025, 0.09, 0.005)
 mesh = SubResource("BoxMesh_0ayn4")
 
-[node name="LegLeft" type="Node3D" parent="." unique_id=1396524507]
+[node name="LegLeft" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.026, 0.1, 0)
 
-[node name="LegMesh" type="MeshInstance3D" parent="LegLeft" unique_id=1862429202]
+[node name="LegMesh" type="MeshInstance3D" parent="LegLeft"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.023, 0)
 mesh = SubResource("BoxMesh_wk4vs")
 
-[node name="LegShin" type="MeshInstance3D" parent="LegLeft" unique_id=1979471986]
+[node name="LegShin" type="MeshInstance3D" parent="LegLeft"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.066, 0)
 mesh = SubResource("BoxMesh_ku2lu")
 
-[node name="LegShoe" type="MeshInstance3D" parent="LegLeft" unique_id=1267551555]
+[node name="LegShoe" type="MeshInstance3D" parent="LegLeft"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.092, 0.006)
 mesh = SubResource("BoxMesh_swqfh")
 
-[node name="LegRight" type="Node3D" parent="." unique_id=340918329]
+[node name="LegRight" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.026, 0.1, 0)
 
-[node name="LegMesh" type="MeshInstance3D" parent="LegRight" unique_id=2084229554]
+[node name="LegMesh" type="MeshInstance3D" parent="LegRight"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.023, 0)
 mesh = SubResource("BoxMesh_r3vmv")
 
-[node name="LegShin" type="MeshInstance3D" parent="LegRight" unique_id=928614958]
+[node name="LegShin" type="MeshInstance3D" parent="LegRight"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.066, 0)
 mesh = SubResource("BoxMesh_uxt83")
 
-[node name="LegShoe" type="MeshInstance3D" parent="LegRight" unique_id=814397430]
+[node name="LegShoe" type="MeshInstance3D" parent="LegRight"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.092, 0.006)
 mesh = SubResource("BoxMesh_xj6be")
