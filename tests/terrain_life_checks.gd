@@ -187,8 +187,8 @@ func run(runner: Node) -> void:
 	await tree.process_frame
 	terrain = b.terrain
 	terrain.set_pins([], 16.0)
-	var stall: Node3D = game.get_node("Scenery/Starter_tea_stall")
-	var banyan: Node3D = game.get_node("Scenery/Starter_banyan")
+	var stall: Node3D = game.get_node("Scenery/Starter_bus_stop")
+	var gum: Node3D = game.get_node("Scenery/Starter_gum")
 	for frame: int in range(10):
 		terrain.apply_brush(CityTerrain.Tool.RAISE, Vector2(2.0, -1.0), 0.9, 2.0, 0.05)
 	await tree.process_frame
@@ -196,14 +196,14 @@ func run(runner: Node) -> void:
 	for offset: Vector2 in [Vector2(0.3, 0.0), Vector2(-0.3, 0.0), Vector2(0.0, 0.3), Vector2(0.0, -0.3)]:
 		low = minf(low, terrain.height_at(2.0 + offset.x, -1.0 + offset.y))
 	_check.call(low > 0.3 and absf(stall.position.y - (low - 0.02)) < 0.001 and stall.visible, "starter props stand on raised land")
-	_check.call(banyan.visible, "a dry starter prop stays visible")
+	_check.call(gum.visible, "a dry starter prop stays visible")
 	for frame: int in range(40):
 		terrain.apply_brush(CityTerrain.Tool.WATER, Vector2(2.5, -2.5), 1.6, 3.0, 0.05)
 	await tree.process_frame
-	_check.call(not banyan.visible and terrain.is_water_cell(Vector2i(2, -2)), "starter props hide when their cell is under water")
+	_check.call(not gum.visible and terrain.is_water_cell(Vector2i(2, -2)), "starter props hide when their cell is under water")
 	terrain.load_heights(PackedFloat32Array())
 	await tree.process_frame
-	_check.call(banyan.visible and absf(banyan.position.y + 0.02) < 0.001, "drained land brings the starter prop back at ground level")
+	_check.call(gum.visible and absf(gum.position.y + 0.02) < 0.001, "drained land brings the starter prop back at ground level")
 	var world: Dictionary = CityScenery._world()
 	var edge: AABB = (game.get_node("Scenery/Terrain") as MeshInstance3D).mesh.get_aabb()
 	_check.call(world.terrain == (game.get_node("Scenery/Terrain") as MeshInstance3D).mesh and edge.size.x > 400.0, "the countryside mesh is unchanged by life on the land")

@@ -1,9 +1,11 @@
 class_name CityScenery
 extends Node3D
-## Decorative world around and under the city: terrain, river, rice paddies, hills,
-## a nhà ống village and the starter props at the entrance. Purely visual: it never
-## reads or writes DataMap and never blocks placement. Built once per process from
-## a fixed seed and shared by every game instance (MultiMesh where repeated).
+## Decorative world around and under the city: terrain, river, patchwork farmland,
+## paddocks with sheep and cattle, farms, forested hills, a country town with a church
+## and wind turbines on the ridge, the highway and the starter props at the entrance.
+## Purely visual: it never reads or writes DataMap and never blocks placement. Built
+## once per process from a fixed seed and shared by every game instance (MultiMesh
+## where repeated). Windows and lamps glow with the shared `city_night` global.
 
 const SEED: int = 20261219
 const MASK_SIZE: int = 512
@@ -12,32 +14,56 @@ const RIVER_CENTER: float = 25.0
 const WORLD_EXTENT: float = 260.0
 const LAND_RING: float = 16.0
 const CHUNK: float = 96.0
-## Dirt track: [x, z, half width]. Enters the land from the village and ends at the
-## entrance road (-1..1, 0); a second track leaves east over the river bridge.
-const TRACK_WEST: Array = [
-	[-1.45, 0.0, 0.5], [-6.0, 0.0, 0.52], [-10.0, 0.35, 0.55], [-14.0, 1.35, 0.58], [-17.5, 2.2, 0.66],
-	[-22.0, 2.5, 0.9], [-34.0, 2.5, 0.9], [-46.0, 3.0, 0.85], [-58.0, 5.5, 0.7], [-74.0, 9.0, 0.65], [-95.0, 14.0, 0.65]]
-const TRACK_EAST: Array = [
-	[1.45, 0.0, 0.5], [6.0, 0.0, 0.52], [11.0, -0.7, 0.55], [15.5, -1.5, 0.58], [21.0, -1.6, 0.6],
-	[35.0, -1.6, 0.6], [46.0, 0.2, 0.6], [62.0, 4.5, 0.6], [80.0, 9.0, 0.6], [95.0, 11.0, 0.6]]
-const VILLAGE := Rect2(-51.0, -9.0, 32.5, 22.0)
-## Small hamlets that break up the rice fields.
-const HAMLETS: Array[Vector2] = [Vector2(-33, -37), Vector2(6, -45), Vector2(-21, 41), Vector2(10, 36), Vector2(52, -30), Vector2(57, 31), Vector2(-66, 20), Vector2(-64, -25)]
-const BRIDGE_Z: float = -1.6
-const GATE_X: float = -19.4
+## Highway: [x, z, half width]. Arrives from the west through the town's main street
+## and lines up with the entrance road (-1..1, 0); the east road crosses the river on
+## the road bridge. On the land itself only the unowned meadow shows them.
+const HIGHWAY_WEST: Array = [
+	[-1.45, 0.0, 0.62], [-20.0, 0.0, 0.64], [-50.0, 0.0, 0.66], [-58.0, 1.2, 0.68], [-70.0, 4.5, 0.7], [-84.0, 9.0, 0.7], [-97.0, 13.0, 0.7]]
+const HIGHWAY_EAST: Array = [
+	[1.45, 0.0, 0.62], [20.0, 0.0, 0.64], [37.0, 0.0, 0.66], [50.0, -2.5, 0.68], [64.0, -7.5, 0.7], [80.0, -12.0, 0.7], [97.0, -15.0, 0.7]]
+## Gravel lanes to the farms: [x, z, half width].
+const LANES: Array = [
+	[[-27.0, -1.4, 0.34], [-27.0, -12.0, 0.36], [-29.0, -22.0, 0.36], [-31.0, -27.5, 0.36]],
+	[[-33.0, 1.4, 0.34], [-33.0, 14.0, 0.36], [-30.0, 26.0, 0.36], [-29.0, 31.5, 0.36]],
+	[[-20.5, -1.2, 0.34], [-20.5, -24.0, 0.36], [-14.0, -38.0, 0.36], [4.0, -41.0, 0.36]],
+	[[46.0, -1.2, 0.34], [47.0, 10.0, 0.36], [48.0, 18.0, 0.36]],
+	[[54.0, -4.2, 0.34], [53.0, -20.0, 0.36], [52.0, -31.0, 0.36]],
+]
+const TOWN := Rect2(-52.0, -11.0, 30.0, 22.0)
+const CHURCH := Vector2(-44.5, -3.4)
+## Farmsteads: house, barn, silos, a machinery shed and a windpump around a yard.
+const FARMS: Array[Vector2] = [Vector2(-31.0, -30.5), Vector2(-28.0, 34.5), Vector2(7.0, -42.5), Vector2(48.5, 21.5), Vector2(52.0, -34.5)]
+## Fenced paddocks next to the land, each with a flock or a herd.
+const PADDOCKS: Array = [
+	{"rect": Rect2(-15.0, -32.0, 15.0, 10.0), "stock": "sheep"},
+	{"rect": Rect2(3.0, -31.0, 13.0, 9.0), "stock": "cattle"},
+	{"rect": Rect2(-12.0, 21.0, 15.0, 10.0), "stock": "cattle"},
+	{"rect": Rect2(6.0, 22.0, 13.0, 9.0), "stock": "sheep"},
+	{"rect": Rect2(33.5, 6.0, 9.0, 11.0), "stock": "sheep"},
+]
+## Patchwork crop fields (paddocks, farmyards, town and roads are cut out of them).
+const FIELD_AREAS: Array[Rect2] = [Rect2(-60, -66, 82, 47), Rect2(-58, 19, 80, 47), Rect2(32.5, -66, 52, 132), Rect2(-88, -46, 32, 92)]
+## Wind turbines along the far ridge: each settles on the highest ground near its spot.
+const TURBINE_SPOTS: Array[Vector2] = [Vector2(-62, -14), Vector2(-64, -26), Vector2(-56, -36), Vector2(-46, -46), Vector2(-36, -56)]
+const BRIDGE_Z: float = 0.0
 ## Starter props live on cells near the entrance and hide when a cell is used or
 ## sinks under a lake; on sculpted land they stand on the ground where they are.
 const STARTERS: Array = [
-	{"kind": "banyan", "at": Vector2(2.5, -2.5), "cells": [Vector2i(2, -3), Vector2i(3, -3), Vector2i(2, -2), Vector2i(3, -2)]},
-	{"kind": "tea_stall", "at": Vector2(2.0, -1.0), "cells": [Vector2i(2, -1)]},
-	{"kind": "milestone", "at": Vector2(-2.0, 0.8), "cells": [Vector2i(-2, 1)]},
-	{"kind": "bamboo", "at": Vector2(-3.0, 2.0), "cells": [Vector2i(-3, 2)]},
-	{"kind": "bang", "at": Vector2(-3.0, -3.0), "cells": [Vector2i(-3, -3)]},
+	{"kind": "gum", "at": Vector2(2.5, -2.5), "cells": [Vector2i(2, -3), Vector2i(3, -3), Vector2i(2, -2), Vector2i(3, -2)], "reach": 0.9},
+	{"kind": "bus_stop", "at": Vector2(2.0, -1.0), "cells": [Vector2i(2, -1)]},
+	{"kind": "welcome_sign", "at": Vector2(-2.0, 0.8), "cells": [Vector2i(-2, 1)], "yaw": 0.8},
+	{"kind": "letterbox", "at": Vector2(-3.0, 2.0), "cells": [Vector2i(-3, 2)], "yaw": 0.6},
+	{"kind": "wattle", "at": Vector2(-3.0, -3.0), "cells": [Vector2i(-3, -3)]},
 	{"kind": "flowers", "at": Vector2(-1.0, -2.0), "cells": [Vector2i(-1, -2)]},
 	{"kind": "flowers", "at": Vector2(-1.0, 2.0), "cells": [Vector2i(-1, 2)]},
-	{"kind": "haystack", "at": Vector2(2.0, 2.0), "cells": [Vector2i(2, 2)]},
+	{"kind": "bales", "at": Vector2(2.0, 2.0), "cells": [Vector2i(2, 2)], "yaw": 0.4},
 ]
-const WALLS: Array[String] = ["edc76a", "8fd3c1", "f0a8a0", "f3e6c8", "a9cfe6", "f2b880", "c9b6e4", "f4f1ea", "c8da8a", "e9a37a"]
+## Weatherboard paint: cream, heritage green, duck-egg blue, white, butter, soft grey,
+## federation red, sage, pale pink.
+const WALLS: Array[String] = ["f1e6c8", "b9cfae", "b7d3dc", "f6f4ee", "f2dc9a", "d3d6d8", "c98a74", "cfd9b8", "eecdc4"]
+const ROOFS: Array[String] = ["b2483a", "5e7d6e", "8d969e", "3f5a6e"]
+## Welcome sign text (player-facing, Vietnamese like the HUD).
+const WELCOME_TEXT: String = "Chào mừng"
 
 static var _cache: Dictionary = {}
 static var _segments := PackedVector2Array()
@@ -54,6 +80,13 @@ var _reduced: int = -1
 var _showcase: bool = false
 var _land: CityTerrain
 var _starters_dirty: bool = false
+## Rain haze (CityDaylight, 0..1): the fog closes in a little.
+var haze: float = 0.0:
+	set(value):
+		if absf(value - haze) > 0.005:
+			haze = value
+			if _zoom > 0.0:
+				_apply_zoom(_zoom)
 
 
 func _ready() -> void:
@@ -79,11 +112,12 @@ func _ready() -> void:
 	for batch: Dictionary in world.batches:
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = batch.multimesh
-		node.material_override = world.sway_material if batch.sway else world.material
+		node.material_override = world[str(batch.material) + "_material"] if batch.material != "plain" else world.material
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if batch.shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 	for single: Dictionary in world.singles:
 		var node := MeshInstance3D.new()
+		node.name = str(single.name)
 		node.mesh = single.mesh
 		node.transform = single.transform
 		node.material_override = world.single_material
@@ -93,10 +127,12 @@ func _ready() -> void:
 		node.name = "Starter_" + str(starter.kind)
 		node.mesh = world.starter_meshes[starter.kind]
 		node.position = Vector3(starter.at.x, -0.02, starter.at.y)
-		node.scale = Vector3.ONE * (0.8 if starter.kind == "banyan" else 1.0)
+		node.rotation.y = float(starter.get("yaw", 0.0))
 		node.material_override = world.single_material
 		add_child(node)
-		_starters.append({"node": node, "cells": starter.cells, "at": starter.at, "reach": 0.9 if starter.kind == "banyan" else 0.3})
+		if starter.kind == "welcome_sign":
+			node.add_child(_welcome_label())
+		_starters.append({"node": node, "cells": starter.cells, "at": starter.at, "reach": float(starter.get("reach", 0.3))})
 	_builder = get_node_or_null("../Builder")
 	_camera = get_node_or_null("../View/Camera")
 	_sun = get_node_or_null("../Sun")
@@ -116,23 +152,56 @@ func _ready() -> void:
 	_attach_ground.call_deferred()
 
 
-## The Ground plane is the edit-mode grid; it shares the painted track and paddies.
+## The board's lettering, both faces; hides with the sign.
+func _welcome_label() -> Label3D:
+	var label := Label3D.new()
+	label.name = "Text"
+	label.text = WELCOME_TEXT
+	label.font = preload("res://fonts/lilita_one_regular.ttf")
+	label.font_size = 40
+	label.pixel_size = 0.0034
+	label.modulate = Color("2f5d43")
+	label.outline_size = 0
+	label.position = Vector3(0.0, 0.44, 0.026)
+	label.shaded = true
+	label.double_sided = true
+	return label
+
+
+## The Ground plane is the edit-mode grid and the land is the sculpted terrain: both
+## share the painted roads and lanes, which show on the land's unowned meadow only.
 func _attach_ground() -> void:
 	# The Builder makes its terrain in its own _ready, which may run after ours.
 	if _builder != null and _land == null:
 		_land = _builder.get("terrain") as CityTerrain
 		if _land != null:
 			_land.changed.connect(_on_terrain_changed)
+	var materials: Array[ShaderMaterial] = []
+	if _land != null:
+		materials.append(_land.land_material)
 	var ground := get_node_or_null("../Ground") as MeshInstance3D
-	if ground == null:
-		return
-	for material: Material in [ground.material_override, (ground.mesh as PlaneMesh).material if ground.mesh is PlaneMesh else null]:
-		if material is ShaderMaterial:
-			(material as ShaderMaterial).set_shader_parameter("world_mask", _world().mask)
-			(material as ShaderMaterial).set_shader_parameter("mask_extent", MASK_EXTENT)
-			(material as ShaderMaterial).set_shader_parameter("river_center", RIVER_CENTER)
+	if ground != null:
+		for material: Material in [ground.material_override, (ground.mesh as PlaneMesh).material if ground.mesh is PlaneMesh else null]:
+			if material is ShaderMaterial:
+				materials.append(material as ShaderMaterial)
+	for material: ShaderMaterial in materials:
+		material.set_shader_parameter("world_mask", _world().mask)
+		material.set_shader_parameter("mask_extent", MASK_EXTENT)
+		material.set_shader_parameter("river_center", RIVER_CENTER)
+	_owned_half = -1.0
 	_recolor_kit_greens()
 	refresh_starters()
+
+
+## Materials whose ground can look wet in the rain (CityDaylight sets `wetness`).
+func ground_materials() -> Array[ShaderMaterial]:
+	var result: Array[ShaderMaterial] = [_terrain_material]
+	if _land != null:
+		result.append(_land.land_material)
+	var ground := get_node_or_null("../Ground") as MeshInstance3D
+	if ground != null and ground.material_override is ShaderMaterial:
+		result.append(ground.material_override as ShaderMaterial)
+	return result
 
 
 ## The kit's grass and park tiles are mint; tint their greens to the lawn palette.
@@ -177,6 +246,7 @@ func _process(_delta: float) -> void:
 		_reduced = reduced
 		var world: Dictionary = _world()
 		(world.sway_material as ShaderMaterial).set_shader_parameter("sway", 0.0 if reduced else 1.0)
+		(world.spin_material as ShaderMaterial).set_shader_parameter("spin", 0.0 if reduced else 1.1)
 		(world.water_material as ShaderMaterial).set_shader_parameter("flow", 0.0 if reduced else 1.0)
 		if _land != null:
 			# Lakes ripple like the river and rest with it.
@@ -187,8 +257,8 @@ func _process(_delta: float) -> void:
 ## zoom while the countryside melts into the horizon haze.
 func _apply_zoom(zoom: float) -> void:
 	if _environment != null:
-		_environment.fog_depth_begin = zoom * 1.15 + 10.0
-		_environment.fog_depth_end = zoom * 1.6 + 80.0
+		_environment.fog_depth_begin = (zoom * 1.15 + 10.0) * (1.0 - 0.45 * haze)
+		_environment.fog_depth_end = (zoom * 1.6 + 80.0) * (1.0 - 0.35 * haze)
 	if _sun != null:
 		_sun.directional_shadow_max_distance = zoom * 1.35 + 14.0
 
@@ -201,6 +271,8 @@ func refresh_starters() -> void:
 	if owned != _owned_half:
 		_owned_half = owned
 		_terrain_material.set_shader_parameter("owned_half", owned)
+		if _land != null:
+			_land.land_material.set_shader_parameter("owned_half", owned)
 	var gridmap: GridMap = _builder.gridmap
 	var showcase := get_node_or_null("../MenuShowcase") as GridMap if _showcase else null
 	var previewing: bool = _builder.has_selection and _builder.mode in [_builder.Mode.BUILD, _builder.Mode.MOVE, _builder.Mode.UPGRADE]
@@ -252,6 +324,8 @@ static func _world() -> Dictionary:
 	material.shader = preload("res://sprites/scenery.gdshader")
 	var sway_material := material.duplicate() as ShaderMaterial
 	sway_material.set_shader_parameter("sway", 1.0)
+	var spin_material := material.duplicate() as ShaderMaterial
+	spin_material.set_shader_parameter("spin", 1.1)
 	var single_material := material.duplicate() as ShaderMaterial
 	var kit_grass := ShaderMaterial.new()
 	kit_grass.shader = preload("res://sprites/kit_grass.gdshader")
@@ -262,12 +336,12 @@ static func _world() -> Dictionary:
 		"mask": _paint_mask(),
 		"terrain": _terrain(noise, detail),
 		"water": _river_mesh(),
-		"material": material, "sway_material": sway_material,
+		"material": material, "sway_material": sway_material, "spin_material": spin_material,
 		"single_material": single_material, "water_material": water_material, "kit_grass": kit_grass,
-		"batches": [], "singles": [],
+		"batches": [], "singles": [], "counts": {},
 		"starter_meshes": {
-			"banyan": _banyan(), "tea_stall": _tea_stall(true), "milestone": _milestone(),
-			"bamboo": _bamboo(8, 6), "bang": _bang_tree(), "flowers": _flower_bed(), "haystack": _haystack(),
+			"gum": _big_gum(), "bus_stop": _bus_stop(), "welcome_sign": _welcome_sign(), "letterbox": _letterbox(),
+			"wattle": _wattle(), "flowers": _flower_bed(), "bales": _bales(true),
 		},
 	}
 	_populate(noise, detail)
@@ -281,46 +355,65 @@ static func _track_points(track: Array) -> Array[Vector3]:
 	return points
 
 
-static func _distance_to_track(point: Vector2) -> float:
+## Distance to the highway's centre line (both roads).
+static func _distance_to_road(point: Vector2) -> float:
 	if _segments.is_empty():
-		for track: Array in [TRACK_WEST, TRACK_EAST]:
+		for track: Array in [HIGHWAY_WEST, HIGHWAY_EAST]:
 			for i: int in range(track.size() - 1):
 				_segments.append(Vector2(track[i][0], track[i][1]))
 				_segments.append(Vector2(track[i + 1][0], track[i + 1][1]))
+	return _distance_to(_segments, point)
+
+
+static func _distance_to(segments: PackedVector2Array, point: Vector2) -> float:
 	var best: float = INF
-	for i: int in range(0, _segments.size(), 2):
-		var a: Vector2 = _segments[i]
-		var ab: Vector2 = _segments[i + 1] - a
+	for i: int in range(0, segments.size(), 2):
+		var a: Vector2 = segments[i]
+		var ab: Vector2 = segments[i + 1] - a
 		var t: float = clampf((point - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
 		best = minf(best, point.distance_squared_to(a + ab * t))
 	return sqrt(best)
 
 
-static func _street_z(x: float) -> float:
-	var points: Array[Vector3] = _track_points(TRACK_WEST)
-	for i: int in range(points.size() - 1):
-		if x <= points[i].x and x >= points[i + 1].x:
-			return lerpf(points[i].y, points[i + 1].y, (x - points[i].x) / (points[i + 1].x - points[i].x))
-	return 2.5
+static func _lane_segments() -> PackedVector2Array:
+	var result := PackedVector2Array()
+	for lane: Array in LANES:
+		for i: int in range(lane.size() - 1):
+			result.append(Vector2(lane[i][0], lane[i][1]))
+			result.append(Vector2(lane[i + 1][0], lane[i + 1][1]))
+	return result
 
 
 static func _paint_mask() -> ImageTexture:
+	return ImageTexture.create_from_image(mask_image())
+
+
+## The painted world mask (see sprites/ground.gdshader for its channels).
+static func mask_image() -> Image:
 	var image := Image.create(MASK_SIZE, MASK_SIZE, false, Image.FORMAT_RGBA8)
 	image.fill(Color(0, 0, 0, 0))
-	var paddies: Array[Rect2] = [
-		Rect2(-48, -64, 70, 44.5), Rect2(-46, 18.6, 66, 46), Rect2(32.5, -64, 50, 128),
-		Rect2(-84, -44, 31, 88), Rect2(-48, -19.5, 29, 9.5), Rect2(-46, 14, 27, 4.6)]
-	for index: int in range(paddies.size()):
-		# G turns the field pattern by 90 degrees so neighbouring areas differ.
-		image.fill_rect(_mask_rect(paddies[index]), Color(0, float(index % 2), 1, 0))
-	image.fill_rect(_mask_rect(Rect2(-50.5, -0.6, 31.0, 6.4)), Color(0, 0, 0, 1))
-	for hamlet: Vector2 in HAMLETS:
-		image.fill_rect(_mask_rect(Rect2(hamlet - Vector2(4.5, 3.5), Vector2(9.0, 7.0))), Color(0, 0, 0, 1))
-	for track: Array in [TRACK_WEST, TRACK_EAST]:
+	for index: int in range(FIELD_AREAS.size()):
+		# G turns the field layout by 90 degrees so neighbouring areas differ.
+		image.fill_rect(_mask_rect(FIELD_AREAS[index]), Color(0, float(index % 2), 1, 0))
+	# Paddocks, the town and the farmyards are grass or gravel, not crops.
+	for paddock: Dictionary in PADDOCKS:
+		image.fill_rect(_mask_rect((paddock.rect as Rect2).grow(0.6)), Color(0, 0, 0, 0))
+	image.fill_rect(_mask_rect(TOWN.grow(2.0)), Color(0, 0, 0, 0))
+	for farm: Vector2 in FARMS:
+		image.fill_rect(_mask_rect(Rect2(farm - Vector2(6.5, 4.5), Vector2(13.0, 9.0))), Color(0, 0, 0, 0))
+		image.fill_rect(_mask_rect(Rect2(farm - Vector2(3.6, 2.4), Vector2(7.2, 4.8))), Color(0, 0, 0, 1))
+	# Town footpaths both sides of the main street and the church yard.
+	image.fill_rect(_mask_rect(Rect2(TOWN.position.x + 1.0, -1.75, TOWN.size.x - 2.0, 3.5)), Color(0, 0, 0, 1))
+	image.fill_rect(_mask_rect(Rect2(CHURCH - Vector2(1.6, 1.4), Vector2(3.2, 2.0))), Color(0, 0, 0, 1))
+	for lane: Array in LANES:
+		var points: Array[Vector3] = _track_points(lane)
+		for i: int in range(points.size() - 1):
+			_paint_segment(image, points[i], points[i + 1], false)
+	for track: Array in [HIGHWAY_WEST, HIGHWAY_EAST]:
 		var points: Array[Vector3] = _track_points(track)
 		for i: int in range(points.size() - 1):
-			_paint_segment(image, points[i], points[i + 1])
-	return ImageTexture.create_from_image(image)
+			_paint_segment(image, points[i], points[i + 1], true)
+	return image
 
 
 static func _mask_rect(rect: Rect2) -> Rect2i:
@@ -332,7 +425,10 @@ static func _mask_rect(rect: Rect2) -> Rect2i:
 	return Rect2i(start, finish - start)
 
 
-static func _paint_segment(image: Image, a: Vector3, b: Vector3) -> void:
+## Paints one stretch of road (R coverage, G signed offset from the centre line, B
+## cleared) or of gravel lane (A coverage). Coverage is 0.5 at the edge and rises
+## linearly inward over a soft 0.35 m, so the shader can place an edge line in it.
+static func _paint_segment(image: Image, a: Vector3, b: Vector3, road: bool) -> void:
 	var texel: float = MASK_EXTENT * 2.0 / MASK_SIZE
 	var reach: float = maxf(a.z, b.z) + 1.0
 	var low := Vector2(minf(a.x, b.x) - reach, minf(a.y, b.y) - reach)
@@ -343,18 +439,30 @@ static func _paint_segment(image: Image, a: Vector3, b: Vector3) -> void:
 	var y1: int = clampi(int((high.y + MASK_EXTENT) / texel) + 1, 1, MASK_SIZE - 2)
 	var from := Vector2(a.x, a.y)
 	var to := Vector2(b.x, b.y)
+	var along: Vector2 = (to - from).normalized()
 	var length_squared: float = maxf(from.distance_squared_to(to), 0.0001)
 	for py: int in range(y0, y1):
 		for px: int in range(x0, x1):
 			var point := Vector2((px + 0.5) * texel - MASK_EXTENT, (py + 0.5) * texel - MASK_EXTENT)
 			var t: float = clampf((point - from).dot(to - from) / length_squared, 0.0, 1.0)
-			var distance: float = point.distance_to(from.lerp(to, t))
+			var closest: Vector2 = from.lerp(to, t)
+			var distance: float = point.distance_to(closest)
 			var value: float = clampf((lerpf(a.z, b.z, t) - distance) / 0.7 + 0.5, 0.0, 1.0)
-			if value > 0.0:
-				var color: Color = image.get_pixel(px, py)
+			if value <= 0.0:
+				continue
+			var color: Color = image.get_pixel(px, py)
+			if road:
 				if value > color.r:
+					var side: float = signf(along.cross(point - closest))
 					color.r = value
+					color.g = clampf(0.5 + side * distance * 0.5, 0.0, 1.0)
+					color.b = 0.0
+					color.a = 0.0
 					image.set_pixel(px, py, color)
+			elif value > color.a:
+				color.a = value
+				color.b = minf(color.b, 1.0 - value)
+				image.set_pixel(px, py, color)
 
 
 static func _axis(fine_from: float, fine_to: float) -> PackedFloat32Array:
@@ -402,7 +510,7 @@ static func height_at(x: float, z: float, noise: FastNoiseLite, detail: FastNois
 	var mountains: float = smoothstep(105.0, 170.0, radius + n * 30.0) * (9.0 + 12.0 * (noise.get_noise_2d(x * 0.6 + 300.0, z * 0.6) + 0.5))
 	var rise: float = maxf(low_hills + mountains, 0.0) * valley
 	if rise > 0.0:
-		rise *= smoothstep(2.0, 12.0, _distance_to_track(Vector2(x, z)))
+		rise *= smoothstep(2.0, 12.0, _distance_to_road(Vector2(x, z)))
 	var height: float = -0.06 + rise
 	if to_river < 4.0:
 		height = lerpf(-0.8, height, smoothstep(1.6, 3.6, to_river))
@@ -477,202 +585,290 @@ static func _river_mesh() -> ArrayMesh:
 
 # --- Placement --------------------------------------------------------------------
 
+## Kinds that sway in the wind, turn like a rotor, or cast shadows near the land.
+const SWAY_KINDS: Array[String] = ["oak", "gum", "pine", "willow", "shrub", "hedge"]
+const SPIN_KINDS: Array[String] = ["rotor", "fan"]
+const SHADOW_KINDS: Array[String] = ["oak", "gum", "pine", "willow", "cottage", "cottage_b", "brick", "shop", "barn", "silo", "shed", "turbine", "windpump", "bales"]
+
+
 static func _populate(noise: FastNoiseLite, detail: FastNoiseLite) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED
 	var meshes: Dictionary = {
-		"round": _round_tree(false), "far": _round_tree(true), "bang": _bang_tree(), "palm": _palm(),
-		"bamboo": _bamboo(6), "shrub": _shrub(), "haystack": _haystack(), "farmer": _farmer(), "duck": _duck(),
-		"boat": _boat(),
+		"oak": _oak(), "gum": _gum(), "pine": _pine(), "far": _far_tree(), "willow": _willow(), "shrub": _shrub(),
+		"hedge": _hedge(), "fence": _fence(), "pole": _pole(), "sheep": _sheep(), "cow": _cow(), "bales": _bales(false),
+		"cottage": _cottage(Color(ROOFS[0])), "cottage_b": _cottage(Color(ROOFS[2])), "brick": _brick_house(), "shop": _shop(),
+		"barn": _barn(), "silo": _silos(), "shed": _shed(), "windpump": _windpump(), "fan": _windpump_fan(),
+		"turbine": _turbine(), "rotor": _rotor(), "tractor": _tractor(), "duck": _duck(), "boat": _boat(),
 	}
-	var houses: Array[ArrayMesh] = [_tube_house(2, 1), _tube_house(3, 0), _tube_house(3, 2), _tube_house(4, 0), _tube_house(2, 2), _old_house()]
 	var groups: Dictionary = {}
+	var ground := func(x: float, z: float) -> float:
+		return height_at(x, z, noise, detail)
 	var add := func(kind: String, position: Vector3, yaw: float, scale: Vector3, tint: Color) -> void:
 		if not groups.has(kind):
 			groups[kind] = []
-		var size: Vector3 = scale * (0.85 if kind in ["round", "bang", "palm", "bamboo"] else 1.0)
-		(groups[kind] as Array).append([Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(size), position), tint.srgb_to_linear()])
+		(groups[kind] as Array).append([Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(scale), position), tint.srgb_to_linear()])
+	var lanes: PackedVector2Array = _lane_segments()
 	var blocked := func(point: Vector2, clearance: float) -> bool:
 		var ring: float = maxf(absf(point.x + 0.5), absf(point.y + 0.5))
 		if ring < 17.0 + clearance:
 			return true
 		if absf(point.x - river_x(point.y)) < 3.6 + clearance:
 			return true
-		if _distance_to_track(point) < 1.0 + clearance:
+		if _distance_to_road(point) < 1.0 + clearance:
 			return true
-		if absf(point.x - river_x(BRIDGE_Z)) < 5.5 and absf(point.y - BRIDGE_Z) < 2.0 + clearance:
+		if _distance_to(lanes, point) < 0.5 + clearance:
 			return true
 		return false
-	var in_paddy := func(point: Vector2) -> bool:
-		for rect: Rect2 in [Rect2(-48, -64, 70, 44.5), Rect2(-46, 18.6, 66, 46), Rect2(32.5, -64, 50, 128), Rect2(-84, -44, 31, 88), Rect2(-48, -19.5, 29, 9.5), Rect2(-46, 14, 27, 4.6)]:
-			if rect.grow(0.6).has_point(point):
+	var in_fields := func(point: Vector2) -> bool:
+		var inside: bool = false
+		for rect: Rect2 in FIELD_AREAS:
+			inside = inside or rect.has_point(point)
+		for paddock: Dictionary in PADDOCKS:
+			if (paddock.rect as Rect2).grow(1.0).has_point(point):
+				return false
+		for farm: Vector2 in FARMS:
+			if Rect2(farm - Vector2(6.5, 4.5), Vector2(13.0, 9.0)).has_point(point):
+				return false
+		return inside and not TOWN.grow(2.0).has_point(point)
+	var near_farm := func(point: Vector2, margin: float) -> bool:
+		for farm: Vector2 in FARMS:
+			if Rect2(farm - Vector2(6.5, 4.5), Vector2(13.0, 9.0)).grow(margin).has_point(point):
 				return true
 		return false
-	var greens: Array[Color] = [Color("ffffff"), Color("e6f2d0"), Color("f4ffe0"), Color("d9ead0"), Color("fff2d6")]
+	var leaves: Array[Color] = [Color("ffffff"), Color("e8f2d6"), Color("f6ffe6"), Color("dbe9d2"), Color("fff4dc")]
+	var tree_kind := func(roll: float) -> String:
+		return "oak" if roll < 0.45 else ("gum" if roll < 0.8 else "pine")
 
-	# Village of nhà ống along the street, both sides facing it.
+	# The town: weatherboard cottages, brick houses and a row of verandah shops along
+	# the main street, the church set back on the north side, gardens behind.
+	var lane_gaps: Array[float] = [-27.0, -33.0, -20.5]
 	for side: int in [-1, 1]:
-		var x: float = -21.2
-		while x > -49.5:
-			var frontage: float = rng.randf_range(0.85, 1.2)
-			if rng.randf() < 0.12:
-				x -= rng.randf_range(0.8, 1.6)
+		var x: float = TOWN.end.x - 1.4
+		while x > TOWN.position.x + 1.0:
+			var gap: bool = false
+			for lane_x: float in lane_gaps:
+				gap = gap or absf(x - lane_x) < 1.3
+			if gap or (side < 0 and absf(x - CHURCH.x) < 2.6):
+				x -= 0.6
 				continue
-			var center: float = x - frontage * 0.5
-			var street: float = _street_z(center)
-			var front: float = street + float(side) * 1.2
-			var variant: int = rng.randi_range(0, 4) if rng.randf() > 0.12 else 5
-			var wall := Color(WALLS[rng.randi_range(0, WALLS.size() - 1)])
+			var shops: bool = x < -31.0 and x > -42.0
+			var kind: String = "shop" if shops else ["cottage", "cottage_b", "brick", "cottage"][rng.randi() % 4]
+			var width: float = 1.0 if shops else (1.2 if kind == "brick" else 1.3)
+			var center: float = x - width * 0.5
+			var front: float = float(side) * (1.85 if shops else rng.randf_range(2.5, 3.1))
 			var yaw: float = 0.0 if side < 0 else PI
-			var scale := Vector3(frontage, rng.randf_range(0.95, 1.08), rng.randf_range(0.75, 1.0))
-			if variant == 5:
-				scale.x = frontage * 1.6
-				center = x - scale.x * 0.5
-			add.call("house%d" % variant, Vector3(center, -0.02, front), yaw, scale, wall)
-			x -= scale.x + (0.02 if rng.randf() < 0.8 else rng.randf_range(0.3, 0.7))
-			if rng.randf() < 0.22:
-				add.call("bang", Vector3(center + rng.randf_range(-0.3, 0.3), 0.0, street + float(side) * 0.95), rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.75, 0.95), greens[rng.randi() % greens.size()])
-	# Single-storey houses with gardens behind the street, and the bamboo hedge.
-	for i: int in range(26):
-		var point := Vector2(rng.randf_range(VILLAGE.position.x + 2.0, VILLAGE.end.x - 1.0), rng.randf_range(VILLAGE.position.y + 1.5, VILLAGE.end.y - 1.5))
-		var street: float = _street_z(point.x)
-		if absf(point.y - street) < 6.2:
+			var wall := Color(WALLS[rng.randi_range(0, WALLS.size() - 1)])
+			add.call(kind, Vector3(center, ground.call(center, front) - 0.02, front), yaw, Vector3.ONE, wall)
+			if not shops and rng.randf() < 0.55:
+				var garden := Vector2(center + rng.randf_range(-0.5, 0.5), front + float(side) * rng.randf_range(1.6, 2.4))
+				add.call(["oak", "gum", "shrub"][rng.randi() % 3], Vector3(garden.x, ground.call(garden.x, garden.y), garden.y), rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.6, 0.85), leaves[rng.randi() % leaves.size()])
+			x -= width + (0.05 if shops else rng.randf_range(0.5, 1.1))
+	# A second row of homes behind the main street, facing it, with trees between.
+	for i: int in range(18):
+		var point := Vector2(rng.randf_range(TOWN.position.x + 1.5, TOWN.end.x - 1.0), rng.randf_range(5.6, 9.5) * (1.0 if i % 2 == 0 else -1.0))
+		if blocked.call(point, 0.8) or Vector2(point.x - CHURCH.x, point.y - CHURCH.y).length() < 3.4:
 			continue
-		if i % 3 == 0:
-			add.call("house5", Vector3(point.x, -0.02, point.y), (0.0 if point.y < street else PI) + rng.randf_range(-0.1, 0.1), Vector3(rng.randf_range(1.6, 2.2), 1.0, rng.randf_range(0.8, 1.0)), Color(WALLS[rng.randi_range(0, WALLS.size() - 1)]))
-		else:
-			var kind: String = ["palm", "bang", "round", "palm"][i % 4]
-			add.call(kind, Vector3(point.x, 0.0, point.y), rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.8, 1.1), greens[i % greens.size()])
-	var perimeter: Array[Vector2] = []
-	var step: float = 1.9
-	var p: float = 0.0
-	var size: Vector2 = VILLAGE.size
-	while p < (size.x + size.y) * 2.0:
-		var point: Vector2
-		if p < size.x:
-			point = VILLAGE.position + Vector2(p, 0.0)
-		elif p < size.x + size.y:
-			point = VILLAGE.position + Vector2(size.x, p - size.x)
-		elif p < size.x * 2.0 + size.y:
-			point = VILLAGE.end - Vector2(p - size.x - size.y, 0.0)
-		else:
-			point = VILLAGE.end - Vector2(size.x, p - size.x * 2.0 - size.y)
-		perimeter.append(point + Vector2(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.5, 0.5)))
-		p += step
-	for point: Vector2 in perimeter:
-		if _distance_to_track(point) < 2.2 or maxf(absf(point.x + 0.5), absf(point.y + 0.5)) < 18.0:
+		var facing: float = 0.0 if point.y < 0.0 else PI
+		add.call(["cottage", "cottage_b", "brick"][i % 3], Vector3(point.x, ground.call(point.x, point.y) - 0.02, point.y), facing + rng.randf_range(-0.08, 0.08), Vector3.ONE, Color(WALLS[rng.randi_range(0, WALLS.size() - 1)]))
+	for i: int in range(34):
+		var point := Vector2(rng.randf_range(TOWN.position.x, TOWN.end.x), rng.randf_range(TOWN.position.y, TOWN.end.y))
+		if absf(point.y) < 4.0 or blocked.call(point, 0.3):
 			continue
-		add.call("bamboo", Vector3(point.x, 0.0, point.y), rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.85, 1.25), greens[rng.randi() % greens.size()])
+		add.call(tree_kind.call(rng.randf()), Vector3(point.x, ground.call(point.x, point.y), point.y), rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.75, 1.05), leaves[rng.randi() % leaves.size()])
 
-	# Hamlets: a few houses in a packed-earth yard, fruit trees and bamboo around.
-	for hamlet: Vector2 in HAMLETS:
-		var houses_here: int = rng.randi_range(3, 5)
-		for i: int in range(houses_here):
-			var angle: float = TAU * float(i) / float(houses_here) + rng.randf_range(-0.3, 0.3)
-			var spot: Vector2 = hamlet + Vector2(cos(angle) * 2.6, sin(angle) * 1.9)
-			var kind: String = "house5" if i % 3 != 2 else ["house0", "house4"][rng.randi() % 2]
-			var yaw: float = float(rng.randi_range(0, 3)) * PI * 0.5 + rng.randf_range(-0.08, 0.08)
-			var footprint := Vector3(rng.randf_range(1.5, 2.0), 1.0, rng.randf_range(0.8, 0.95)) if kind == "house5" else Vector3(1.0, 1.0, 0.8)
-			add.call(kind, Vector3(spot.x, -0.02, spot.y), yaw, footprint, Color(WALLS[rng.randi_range(0, WALLS.size() - 1)]))
-		for i: int in range(rng.randi_range(9, 13)):
-			var angle: float = rng.randf() * TAU
-			var spot: Vector2 = hamlet + Vector2(cos(angle) * rng.randf_range(4.6, 6.2), sin(angle) * rng.randf_range(3.6, 5.0))
-			if blocked.call(spot, 0.3):
-				continue
-			var kind: String = ["bamboo", "palm", "bang", "round", "bamboo", "palm"][i % 6]
-			add.call(kind, Vector3(spot.x, 0.0, spot.y), rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.85, 1.15), greens[rng.randi() % greens.size()])
-		add.call("haystack", Vector3(hamlet.x + rng.randf_range(-1.0, 1.0), -0.04, hamlet.y + rng.randf_range(-0.6, 0.6)), rng.randf() * TAU, Vector3.ONE * 0.9, Color.WHITE)
+	# Farmsteads around a gravel yard.
+	var barn_reds: Array[Color] = [Color("b5473a"), Color("a63f35"), Color("f1ede4"), Color("b5473a"), Color("c45a3f")]
+	for index: int in range(FARMS.size()):
+		var farm: Vector2 = FARMS[index]
+		var turn: float = float(index % 4) * PI * 0.5
+		var frame := Transform3D(Basis(Vector3.UP, turn), Vector3(farm.x, 0.0, farm.y))
+		var place := func(kind: String, local: Vector2, yaw: float, tint: Color, scale: float = 1.0) -> void:
+			var at: Vector3 = frame * Vector3(local.x, 0.0, local.y)
+			add.call(kind, Vector3(at.x, ground.call(at.x, at.z) - 0.02, at.z), turn + yaw, Vector3.ONE * scale, tint)
+		place.call("cottage", Vector2(-2.4, -0.4), PI * 0.5, Color(WALLS[[3, 0, 3, 2, 3][index]]))
+		place.call("barn", Vector2(2.2, 0.6), 0.0, barn_reds[index])
+		place.call("silo", Vector2(2.4, -2.2), 0.0, Color.WHITE)
+		place.call("shed", Vector2(-0.2, 2.7), PI, Color(["b9c4b0", "c9c2b0", "aebfc4", "c2c8c0", "b9c4b0"][index]))
+		place.call("windpump", Vector2(-4.6, 2.6), 0.3, Color.WHITE)
+		var hub: Vector3 = frame * Vector3(-4.6, 0.0, 2.6)
+		add.call("fan", Vector3(hub.x, ground.call(hub.x, hub.z) - 0.02 + 1.68, hub.z) + Basis(Vector3.UP, turn + 0.3) * Vector3(0.0, 0.0, 0.13), turn + 0.3, Vector3.ONE, Color.WHITE)
+		for k: int in range(5):
+			var spot := Vector2(rng.randf_range(-5.8, 5.8), rng.randf_range(-4.2, 4.2) * (1.0 if k % 2 == 0 else -1.0))
+			if absf(spot.x) < 4.0 and absf(spot.y) < 3.4:
+				spot.y = 3.9 * signf(spot.y if spot.y != 0.0 else 1.0)
+			place.call(["oak", "gum", "oak", "pine", "gum"][k], spot, rng.randf() * TAU, leaves[rng.randi() % leaves.size()], rng.randf_range(0.8, 1.05))
+		place.call("bales", Vector2(4.6, -3.0), 0.5, Color.WHITE)
+		if index % 2 == 0:
+			place.call("tractor", Vector2(0.8, -1.8), 0.9, Color.WHITE)
 
-	# Riverside palms and bamboo, with gaps.
+	# Paddocks: post-and-rail fence with a gate gap, a flock or a herd inside, a shade tree.
+	var coats: Array[Color] = [Color("7a4a2c"), Color("2e2b29"), Color("b57a46"), Color("e9e2d4"), Color("5c3a24")]
+	for paddock: Dictionary in PADDOCKS:
+		var rect: Rect2 = paddock.rect
+		var corners: Array[Vector2] = [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]
+		for edge: int in range(4):
+			var from: Vector2 = corners[edge]
+			var to: Vector2 = corners[(edge + 1) % 4]
+			var length: float = from.distance_to(to)
+			var yaw: float = atan2(-(to.y - from.y), to.x - from.x)
+			var count: int = int(floor(length / 2.0))
+			for k: int in range(count):
+				if edge == 0 and k == count / 2:
+					continue
+				var at: Vector2 = from.lerp(to, float(k) / float(count))
+				add.call("fence", Vector3(at.x, ground.call(at.x, at.y) - 0.01, at.y), yaw, Vector3(length / (float(count) * 2.0), 1.0, 1.0), Color.WHITE)
+		var sheep: bool = paddock.stock == "sheep"
+		var herd: int = rng.randi_range(14, 20) if sheep else rng.randi_range(7, 10)
+		var clump := Vector2(rng.randf_range(0.3, 0.7), rng.randf_range(0.3, 0.7))
+		for k: int in range(herd):
+			var spot := rect.position + rect.size * Vector2(clampf(clump.x + rng.randfn(0.0, 0.2), 0.08, 0.92), clampf(clump.y + rng.randfn(0.0, 0.2), 0.08, 0.92))
+			add.call("sheep" if sheep else "cow", Vector3(spot.x, ground.call(spot.x, spot.y) - 0.01, spot.y), rng.randf() * TAU, Vector3.ONE * rng.randf_range(1.2, 1.4), Color(["fbf8f0", "efe8d8", "f6f1e4"][k % 3]) if sheep else coats[rng.randi() % coats.size()])
+		var shade := rect.position + rect.size * Vector2(0.82, 0.25)
+		add.call("oak", Vector3(shade.x, ground.call(shade.x, shade.y), shade.y), rng.randf() * TAU, Vector3.ONE * 1.15, leaves[0])
+
+	# Hedgerows and timber power poles along the highway beyond the town.
+	for track: Array in [HIGHWAY_WEST, HIGHWAY_EAST]:
+		var points: Array[Vector3] = _track_points(track)
+		for i: int in range(points.size() - 1):
+			var a := Vector2(points[i].x, points[i].y)
+			var b := Vector2(points[i + 1].x, points[i + 1].y)
+			var direction: Vector2 = (b - a).normalized()
+			var normal := Vector2(-direction.y, direction.x)
+			var yaw: float = atan2(-direction.y, direction.x)
+			var length: float = a.distance_to(b)
+			var t: float = 1.0
+			while t < length:
+				var at: Vector2 = a + direction * t
+				for side: float in [-1.0, 1.0]:
+					var spot: Vector2 = at + normal * side * 1.75
+					if rng.randf() < 0.62 and not blocked.call(spot, -0.6) and not TOWN.grow(3.0).has_point(spot) and _distance_to(lanes, spot) > 1.6:
+						add.call("hedge", Vector3(spot.x, ground.call(spot.x, spot.y), spot.y), yaw + rng.randf_range(-0.05, 0.05), Vector3(1.0, rng.randf_range(0.85, 1.15), 1.0), leaves[rng.randi() % leaves.size()])
+				var pole: Vector2 = at - normal * 2.4
+				if int(t) % 7 == 0 and maxf(absf(pole.x), absf(pole.y)) > 18.5 and absf(pole.x - river_x(pole.y)) > 4.5 and not TOWN.has_point(pole):
+					add.call("pole", Vector3(pole.x, ground.call(pole.x, pole.y), pole.y), yaw, Vector3.ONE, Color.WHITE)
+				t += 2.1
+
+	# Riverside willows and gums, with gaps.
 	var z: float = -120.0
 	while z < 120.0:
 		for bank: int in [-1, 1]:
-			if rng.randf() < 0.42:
-				var point := Vector2(river_x(z) + float(bank) * rng.randf_range(4.4, 6.4), z + rng.randf_range(-1.0, 1.0))
-				if not blocked.call(point, 0.2) or absf(point.x - river_x(point.y)) > 4.0:
-					if maxf(absf(point.x + 0.5), absf(point.y + 0.5)) > 17.8 and absf(point.y - BRIDGE_Z) > 2.4:
-						var kind: String = "palm" if rng.randf() < 0.55 else "bamboo"
-						add.call(kind, Vector3(point.x, 0.0, point.y), rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.85, 1.2), greens[rng.randi() % greens.size()])
-		z += rng.randf_range(2.2, 4.0)
+			if rng.randf() < 0.4:
+				var point := Vector2(river_x(z) + float(bank) * rng.randf_range(4.4, 6.2), z + rng.randf_range(-1.0, 1.0))
+				if maxf(absf(point.x + 0.5), absf(point.y + 0.5)) > 17.8 and absf(point.y - BRIDGE_Z) > 3.0 and _distance_to_road(point) > 1.6:
+					var kind: String = "willow" if rng.randf() < 0.55 else "gum"
+					add.call(kind, Vector3(point.x, ground.call(point.x, point.y), point.y), rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.9, 1.2), leaves[rng.randi() % leaves.size()])
+		z += rng.randf_range(2.4, 4.2)
 
-	# Groves between the fields and around the land, framing the city.
-	var groves: Array[Vector2] = [Vector2(-22, -16), Vector2(-24, 19), Vector2(19.5, -20), Vector2(19, 19), Vector2(-30, -26),
-		Vector2(8, -24), Vector2(-6, 22), Vector2(40, -22), Vector2(44, 24), Vector2(-62, -8), Vector2(-60, 22), Vector2(14, -38),
-		Vector2(-12, -44), Vector2(-28, 40), Vector2(6, 42), Vector2(52, -4), Vector2(36, 48), Vector2(-40, -50), Vector2(22, -52)]
+	# Copses between the fields and around the land, framing the city.
+	var groves: Array[Vector2] = [Vector2(-22, -17), Vector2(-24, 20), Vector2(19.5, -20), Vector2(19, 19), Vector2(-8, -45),
+		Vector2(14, -52), Vector2(-6, 37), Vector2(40, -22), Vector2(44, 32), Vector2(-62, -8), Vector2(-60, 22), Vector2(22, -40),
+		Vector2(-44, -48), Vector2(-46, 44), Vector2(10, 48), Vector2(62, 2), Vector2(36, 52), Vector2(-40, -20), Vector2(-15, 52)]
 	for grove: Vector2 in groves:
-		var count: int = rng.randi_range(6, 13)
+		var count: int = rng.randi_range(6, 12)
 		for i: int in range(count):
 			var point: Vector2 = grove + Vector2(rng.randfn(0.0, 2.2), rng.randfn(0.0, 2.2))
-			if blocked.call(point, 0.4) or VILLAGE.has_point(point):
+			if blocked.call(point, 0.4) or TOWN.has_point(point) or near_farm.call(point, 0.5):
 				continue
 			var roll: float = rng.randf()
-			var kind: String = "round" if roll < 0.4 else ("bang" if roll < 0.6 else ("palm" if roll < 0.8 else ("bamboo" if roll < 0.92 else "shrub")))
-			add.call(kind, Vector3(point.x, height_at(point.x, point.y, noise, detail), point.y), rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.85, 1.25), greens[rng.randi() % greens.size()])
-		var house_point: Vector2 = grove + Vector2(rng.randf_range(-1.5, 1.5), rng.randf_range(2.6, 3.4))
-		if rng.randf() < 0.5 and not blocked.call(house_point, 1.4) and not in_paddy.call(house_point):
-			add.call("house5", Vector3(house_point.x, -0.02, house_point.y), rng.randi_range(0, 3) * PI * 0.5, Vector3(1.8, 1.0, 0.85), Color(WALLS[rng.randi_range(0, WALLS.size() - 1)]))
+			var kind: String = "shrub" if roll > 0.9 else tree_kind.call(roll / 0.9)
+			add.call(kind, Vector3(point.x, ground.call(point.x, point.y), point.y), rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.85, 1.25), leaves[rng.randi() % leaves.size()])
+	# Lone hedgerow oaks out in the fields, as in the English and Australian farmland.
+	for i: int in range(70):
+		var point := Vector2(rng.randf_range(-86.0, 84.0), rng.randf_range(-66.0, 66.0))
+		if not in_fields.call(point) or blocked.call(point, 0.6):
+			continue
+		add.call("oak" if rng.randf() < 0.7 else "gum", Vector3(point.x, ground.call(point.x, point.y), point.y), rng.randf() * TAU, Vector3.ONE * rng.randf_range(1.0, 1.3), leaves[rng.randi() % leaves.size()])
+	# Round hay bales left in a few fields.
+	for i: int in range(26):
+		var point := Vector2(rng.randf_range(-60.0, 60.0), rng.randf_range(-62.0, 62.0))
+		if not in_fields.call(point) or blocked.call(point, 0.6):
+			continue
+		add.call("bales", Vector3(point.x, ground.call(point.x, point.y) - 0.02, point.y), rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.85, 1.05), Color.WHITE)
 	# A loose line of shrubs and trees along the land border, not a wall.
-	for i: int in range(90):
+	for i: int in range(80):
 		var t: float = rng.randf()
 		var edge: int = rng.randi_range(0, 3)
 		var along: float = lerpf(-19.5, 18.5, t)
 		var out: float = rng.randf_range(17.8, 21.0)
 		var point: Vector2 = [Vector2(along, -out - 1.0), Vector2(along, out), Vector2(-out - 1.0, along), Vector2(out, along)][edge]
-		if blocked.call(point, 0.2) or in_paddy.call(point) or VILLAGE.grow(1.0).has_point(point):
+		if blocked.call(point, 0.2):
 			continue
-		var kind: String = "shrub" if rng.randf() < 0.45 else ["round", "bang", "palm"][rng.randi() % 3]
-		add.call(kind, Vector3(point.x, 0.0, point.y), rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.8, 1.15), greens[rng.randi() % greens.size()])
+		var paddocked: bool = false
+		for paddock: Dictionary in PADDOCKS:
+			paddocked = paddocked or (paddock.rect as Rect2).grow(0.8).has_point(point)
+		if paddocked:
+			continue
+		var kind: String = "shrub" if rng.randf() < 0.42 else tree_kind.call(rng.randf() * 0.85)
+		add.call(kind, Vector3(point.x, ground.call(point.x, point.y), point.y), rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.8, 1.15), leaves[rng.randi() % leaves.size()])
 
-	# Forests on the hills, simpler trees with distance.
+	# Forests on the hills: gums and oaks low down, pines up high; simpler with distance.
 	var gx: float = -140.0
 	while gx < 140.0:
 		var gz: float = -140.0
 		while gz < 140.0:
 			var point := Vector2(gx + rng.randf_range(-1.4, 1.4), gz + rng.randf_range(-1.4, 1.4))
-			var height: float = height_at(point.x, point.y, noise, detail)
+			var height: float = ground.call(point.x, point.y)
 			var forest: float = detail.get_noise_2d(point.x * 1.7 + 50.0, point.y * 1.7)
-			if height > 1.2 and forest > -0.15 and point.length() < 138.0 and not blocked.call(point, 1.0):
+			if height > 1.2 and forest > -0.15 and point.length() < 138.0 and not blocked.call(point, 1.0) and not near_farm.call(point, 1.0):
 				var radius: float = point.length()
-				var kind: String = "round" if radius < 72.0 else "far"
+				var kind: String = "far"
+				if radius < 72.0:
+					kind = "pine" if height > 4.2 or forest > 0.25 else ("gum" if forest > 0.02 else "oak")
 				var scale: float = rng.randf_range(1.1, 1.6) * (1.0 + clampf((radius - 60.0) / 50.0, 0.0, 1.4))
-				add.call(kind, Vector3(point.x, height - 0.1, point.y), rng.randf() * TAU, Vector3.ONE * scale, Color(0.72, 0.8, 0.76) * rng.randf_range(0.82, 1.0))
+				add.call(kind, Vector3(point.x, height - 0.1, point.y), rng.randf() * TAU, Vector3.ONE * scale, Color(0.74, 0.82, 0.76) * rng.randf_range(0.84, 1.0))
 			gz += 2.8 if point.length() < 80.0 else 6.0
 		gx += 2.8 if absf(gx) < 80.0 else 6.0
 
-	# Life in the fields: haystacks, farmers in nón lá and a flock of ducks.
-	var straw := [Color("ffffff"), Color("f4e8cc"), Color("fff6dc")]
-	for i: int in range(30):
-		var point := Vector2(rng.randf_range(-60.0, 60.0), rng.randf_range(-60.0, 60.0))
-		if not in_paddy.call(point) or blocked.call(point, 0.6) or point.length() > 64.0:
-			continue
-		add.call("haystack", Vector3(point.x, -0.04, point.y), rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.8, 1.15), straw[i % straw.size()])
-	var shirts: Array[Color] = [Color("5a7fb0"), Color("d8d2c0"), Color("7a9b6a"), Color("b85c4a"), Color("6c5a8e")]
-	for point: Vector2 in [Vector2(-28.5, -22.4), Vector2(-27.2, -24.1), Vector2(-10.5, 24.8), Vector2(-9.0, 26.6), Vector2(8.2, -27.5), Vector2(40.5, 12.4), Vector2(-36.4, 27.2)]:
-		add.call("farmer", Vector3(point.x, -0.06, point.y), rng.randf() * TAU, Vector3.ONE, shirts[rng.randi() % shirts.size()])
-	for i: int in range(18):
-		var point := Vector2(36.0, 18.0) + Vector2(rng.randfn(0.0, 0.9), rng.randfn(0.0, 0.7))
-		add.call("duck", Vector3(point.x, -0.06, point.y), rng.randf_range(-0.6, 0.6) + PI * 0.5, Vector3.ONE, Color.WHITE)
-	for z_boat: float in [7.5, -16.0, 31.0]:
-		add.call("boat", Vector3(river_x(z_boat) + (0.9 if z_boat > 0.0 else -0.8), -0.24, z_boat), atan2(river_x(z_boat + 1.0) - river_x(z_boat), 1.0) + (0.0 if z_boat > 0.0 else PI), Vector3.ONE, Color.WHITE)
+	# Wind turbines on the ridge, each on the highest ground near its spot.
+	for spot: Vector2 in TURBINE_SPOTS:
+		var best: Vector2 = spot
+		for dx: int in range(-2, 3):
+			for dz: int in range(-2, 3):
+				var probe: Vector2 = spot + Vector2(dx, dz) * 2.0
+				if ground.call(probe.x, probe.y) > ground.call(best.x, best.y):
+					best = probe
+		var base: float = ground.call(best.x, best.y) - 0.05
+		var facing: float = 0.75
+		var size: float = 1.5
+		add.call("turbine", Vector3(best.x, base, best.y), facing, Vector3.ONE * size, Color.WHITE)
+		add.call("rotor", Vector3(best.x, base + 5.05 * size, best.y) + Basis(Vector3.UP, facing) * Vector3(0.0, 0.0, 0.3 * size), facing, Vector3.ONE * size, Color.WHITE)
 
-	for index: int in range(houses.size()):
-		meshes["house%d" % index] = houses[index]
-	var shadow_kinds: Array[String] = ["round", "bang", "palm", "bamboo", "house0", "house1", "house2", "house3", "house4", "house5", "haystack", "boat"]
+	# Ducks paddling and two rowboats moored on the river.
+	for i: int in range(12):
+		var along: float = 9.0 + rng.randfn(0.0, 1.6)
+		add.call("duck", Vector3(river_x(along) + rng.randfn(0.0, 0.8), -0.24, along), rng.randf_range(-0.6, 0.6) + PI * 0.5, Vector3.ONE, Color.WHITE)
+	for z_boat: float in [11.0, -21.0]:
+		var bank: float = 2.2 if z_boat > 0.0 else -2.2
+		add.call("boat", Vector3(river_x(z_boat) + bank, -0.24, z_boat), atan2(river_x(z_boat + 1.0) - river_x(z_boat), 1.0), Vector3.ONE, Color("ffffff") if z_boat > 0.0 else Color("cfe3ef"))
+
+	var counts: Dictionary = _cache.counts
 	for kind: String in groups:
-		_batch(meshes[kind], groups[kind], shadow_kinds.has(kind), kind in ["round", "bang", "palm", "bamboo", "shrub"])
+		counts[kind] = (groups[kind] as Array).size()
+		var material: String = "sway" if kind in SWAY_KINDS else ("spin" if kind in SPIN_KINDS else "plain")
+		_batch(meshes[kind], groups[kind], SHADOW_KINDS.has(kind), material)
 	var singles: Array = _cache.singles
-	singles.append({"mesh": _bridge(), "transform": Transform3D(Basis.IDENTITY, Vector3(river_x(BRIDGE_Z), 0.0, BRIDGE_Z))})
-	singles.append({"mesh": _gate(), "transform": Transform3D(Basis.IDENTITY, Vector3(GATE_X, -0.02, _street_z(GATE_X)))})
-	singles.append({"mesh": _tea_stall(false), "transform": Transform3D(Basis(Vector3.UP, PI), Vector3(-26.3, -0.02, _street_z(-26.3) - 1.45))})
+	singles.append({"name": "Bridge", "mesh": _road_bridge(), "transform": Transform3D(Basis.IDENTITY, Vector3(river_x(BRIDGE_Z), 0.0, BRIDGE_Z))})
+	var church_y: float = height_at(CHURCH.x, CHURCH.y, noise, detail) - 0.02
+	singles.append({"name": "Church", "mesh": _church(), "transform": Transform3D(Basis.IDENTITY, Vector3(CHURCH.x, church_y, CHURCH.y + 1.2))})
 
 
-## Splits instances into spatial chunks so the camera frustum can cull them and only
-## nearby chunks cast shadows.
-static func _batch(mesh: ArrayMesh, entries: Array, shadow: bool, sway: bool) -> void:
+## Band of the world a position falls in: the middle 96 m around the land, or one of the
+## eight surrounding regions. Each band of a large set is its own MultiMesh, so the
+## camera frustum can cull it, and only the middle band casts shadows.
+static func _band(value: float) -> int:
+	return 0 if absf(value) < CHUNK * 0.5 else int(signf(value))
+
+
+static func _batch(mesh: ArrayMesh, entries: Array, shadow: bool, material: String) -> void:
 	var chunks: Dictionary = {}
+	# Small sets are not worth splitting: the middle band and one batch for the rest.
+	var split: bool = entries.size() >= 120
 	for entry: Array in entries:
 		var origin: Vector3 = (entry[0] as Transform3D).origin
-		var key := Vector2i(floori((origin.x + CHUNK * 0.5) / CHUNK), floori((origin.z + CHUNK * 0.5) / CHUNK))
+		var key := Vector2i(_band(origin.x), _band(origin.z))
+		if not split and key != Vector2i.ZERO:
+			key = Vector2i(2, 2)
 		if not chunks.has(key):
 			chunks[key] = []
 		(chunks[key] as Array).append(entry)
@@ -689,77 +885,85 @@ static func _batch(mesh: ArrayMesh, entries: Array, shadow: bool, sway: bool) ->
 			multimesh.set_instance_color(i, list[i][1])
 			origins.append((list[i][0] as Transform3D).origin)
 		var near: bool = key == Vector2i.ZERO
-		(_cache.batches as Array).append({"multimesh": multimesh, "origins": origins, "shadow": shadow and near, "sway": sway})
+		(_cache.batches as Array).append({"multimesh": multimesh, "origins": origins, "shadow": shadow and near, "material": material})
 
 
 # --- Low-poly models ---------------------------------------------------------------
+# Tint codes (UV2.y, see sprites/scenery.gdshader): 0 keep, 1 instance tint,
+# 2 window that lights at night, 3 lamp that is always lit at night.
 
-static func _round_tree(far: bool) -> ArrayMesh:
+const GLASS := Color("3e4c5a")
+const TRIM := Color("f4f1ea")
+const TIMBER := Color("8a6a4c")
+
+
+static func _oak() -> ArrayMesh:
 	var m := SceneryMesh.new()
 	var t := Transform3D.IDENTITY
-	if not far:
-		m.cylinder(t, Vector3.ZERO, 0.07, 0.05, 0.5, 5, Color("7a5536"))
-		m.blob(t, Vector3(0, 0.82, 0), Vector3(0.46, 0.44, 0.46), Color("4b8a36"), 1.0, false, 3)
-		m.blob(t, Vector3(0.16, 1.08, -0.08), Vector3(0.3, 0.3, 0.3), Color("5a9a3e"), 1.0, false, 5)
-	else:
-		m.blob(t, Vector3(0, 0.7, 0), Vector3(0.55, 0.7, 0.55), Color("3f7a34"), 1.0, false, 9)
+	m.cylinder(t, Vector3.ZERO, 0.08, 0.055, 0.6, 5, Color("6b4f36"))
+	m.blob(t, Vector3(0, 0.98, 0), Vector3(0.56, 0.44, 0.54), Color("4c7d33"), 1.0, false, 3)
+	m.blob(t, Vector3(0.26, 1.18, 0.1), Vector3(0.36, 0.32, 0.36), Color("5a8c3b"), 1.0, false, 5)
+	m.blob(t, Vector3(-0.24, 1.12, -0.16), Vector3(0.34, 0.3, 0.34), Color("467631"), 1.0, false, 7)
 	return m.commit()
 
 
-static func _bang_tree() -> ArrayMesh:
+## Eucalyptus: pale trunk forking into limbs and a sparse, clumpy grey-green crown.
+static func _gum() -> ArrayMesh:
 	var m := SceneryMesh.new()
-	var t := Transform3D.IDENTITY
-	m.cylinder(t, Vector3.ZERO, 0.07, 0.045, 1.45, 5, Color("6e4b30"))
-	m.blob(t, Vector3(0.05, 0.78, 0), Vector3(0.72, 0.13, 0.7), Color("478632"), 1.0, false, 11, -0.4)
-	m.blob(t, Vector3(-0.04, 1.08, 0.03), Vector3(0.56, 0.12, 0.55), Color("52933a"), 1.0, false, 12, -0.4)
-	m.blob(t, Vector3(0.02, 1.36, -0.02), Vector3(0.36, 0.11, 0.36), Color("5f9f42"), 1.0, false, 13, -0.4)
+	var bark := Color("ddd6c8")
+	var t := Transform3D(Basis(Vector3.FORWARD, 0.06), Vector3.ZERO)
+	m.cylinder(t, Vector3.ZERO, 0.065, 0.045, 0.85, 5, bark)
+	for i: int in range(3):
+		var angle: float = TAU * float(i) / 3.0 + 0.4
+		var limb := Transform3D(Basis(Vector3.UP, -angle) * Basis(Vector3.FORWARD, 0.5), t * Vector3(0, 0.78, 0))
+		m.cylinder(limb, Vector3.ZERO, 0.035, 0.02, 0.5, 4, bark)
+	var clumps: Array[Vector4] = [Vector4(0.25, 1.32, 0.05, 0.3), Vector4(-0.22, 1.42, 0.15, 0.28), Vector4(0.02, 1.25, -0.27, 0.27), Vector4(0.0, 1.6, 0.0, 0.25)]
+	for i: int in range(clumps.size()):
+		var c: Vector4 = clumps[i]
+		m.blob(Transform3D.IDENTITY, Vector3(c.x, c.y, c.z), Vector3(c.w, c.w * 0.62, c.w), Color("6e9050") if i % 2 == 0 else Color("5f8447"), 1.0, false, 20 + i)
 	return m.commit()
 
 
-static func _palm() -> ArrayMesh:
+static func _pine() -> ArrayMesh:
 	var m := SceneryMesh.new()
 	var t := Transform3D.IDENTITY
-	var base := Vector3.ZERO
-	var top := Vector3.ZERO
-	for i: int in range(5):
-		var lean := Vector3(0.05 * float(i * i) * 0.25, 0.0, 0.0)
-		var start := Vector3(lean.x, float(i) * 0.36, 0.0)
-		var segment := Transform3D(Basis(Vector3.FORWARD, -0.06 * float(i)), start)
-		m.cylinder(segment, Vector3.ZERO, 0.055 - i * 0.004, 0.05 - i * 0.004, 0.38, 5, Color("8a6a48") if i % 2 == 0 else Color("7c5e40"))
-		top = segment * Vector3(0, 0.38, 0)
-	for i: int in range(6):
-		var yaw: float = TAU * float(i) / 6.0 + 0.3
-		var frond := Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -0.35), top)
-		m.box(frond, Vector3(0, 0.02, -0.28), Vector3(0.16, 0.025, 0.56), Color("4d8c36"), 1.0)
-		var tip := Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, 0.55), top + Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -0.35) * Vector3(0, 0, -0.54))
-		m.box(tip, Vector3(0, 0.0, -0.2), Vector3(0.12, 0.02, 0.42), Color("5c9c40"), 1.0)
-	m.blob(t, top + Vector3(0.0, -0.07, 0.0), Vector3(0.08, 0.06, 0.08), Color("8a6232"), 0.0, false, 1)
+	m.cylinder(t, Vector3.ZERO, 0.06, 0.05, 0.35, 5, Color("5e4330"))
+	m.cylinder(t, Vector3(0, 0.25, 0), 0.44, 0.0, 0.72, 7, Color("2f5d3c"), 1.0)
+	m.cylinder(t, Vector3(0, 0.62, 0), 0.35, 0.0, 0.62, 7, Color("356644"), 1.0)
+	m.cylinder(t, Vector3(0, 0.98, 0), 0.25, 0.0, 0.52, 7, Color("3b6e49"), 1.0)
 	return m.commit()
 
 
-static func _bamboo(culms: int, sprays: int = 2) -> ArrayMesh:
+static func _far_tree() -> ArrayMesh:
 	var m := SceneryMesh.new()
-	for i: int in range(culms):
-		var angle: float = TAU * float(i) / float(culms) + 0.5 * float(i % 2)
-		var lean: float = 0.18 + 0.1 * float(i % 3)
-		var height: float = 1.5 + 0.22 * float((i * 7) % 4)
-		var frame := Transform3D(Basis(Vector3.UP, -angle) * Basis(Vector3.FORWARD, -lean), Vector3(cos(angle) * 0.07, 0, sin(angle) * 0.07))
-		m.cylinder(frame, Vector3.ZERO, 0.026, 0.016, height, 4, Color("b3c266"))
-		# Feathery leaf sprays droop outward from the upper culm.
-		var leaf: Vector3 = Vector3(0.14, 0.3, 0.12) if sprays <= 2 else Vector3(0.08, 0.2, 0.07)
-		for k: int in range(sprays):
-			var along: float = height * (0.68 + 0.3 * float(k) / float(maxi(sprays - 1, 1)))
-			var side: float = 1.0 if k % 2 == 0 else -1.0
-			var spray := Transform3D(frame.basis * Basis(Vector3.UP, side * 0.6 * float(k)) * Basis(Vector3.FORWARD, -0.5 - 0.5 * float(k) / float(sprays)), frame * Vector3(0, along, 0))
-			m.blob(spray, Vector3(0.0, leaf.y * 0.55, 0.0), leaf, Color("8fbb4e") if k % 2 == 0 else Color("a2c65a"), 1.0, false, i * 7 + k)
-	m.blob(Transform3D.IDENTITY, Vector3(0, 0.18, 0), Vector3(0.3, 0.24, 0.3), Color("78a845"), 1.0, false, 40, -0.3)
+	m.blob(Transform3D.IDENTITY, Vector3(0, 0.7, 0), Vector3(0.55, 0.7, 0.55), Color("3f7034"), 1.0, false, 9)
+	return m.commit()
+
+
+static func _willow() -> ArrayMesh:
+	var m := SceneryMesh.new()
+	var t := Transform3D.IDENTITY
+	m.cylinder(t, Vector3.ZERO, 0.08, 0.06, 0.55, 5, Color("6b5a44"))
+	m.blob(t, Vector3(0, 0.62, 0), Vector3(0.66, 0.42, 0.66), Color("86ab52"), 1.0, false, 31, -0.7)
+	m.blob(t, Vector3(0, 0.95, 0), Vector3(0.5, 0.36, 0.5), Color("97b960"), 1.0, false, 33)
 	return m.commit()
 
 
 static func _shrub() -> ArrayMesh:
 	var m := SceneryMesh.new()
 	m.blob(Transform3D.IDENTITY, Vector3(0, 0.18, 0), Vector3(0.32, 0.24, 0.3), Color("5f9c3c"), 1.0, false, 4, -0.5)
-	m.blob(Transform3D.IDENTITY, Vector3(0.22, 0.14, 0.1), Vector3(0.2, 0.17, 0.2), Color("e0709a"), 0.0, false, 6, -0.5)
+	m.blob(Transform3D.IDENTITY, Vector3(0.2, 0.14, 0.1), Vector3(0.2, 0.17, 0.2), Color("6fa848"), 1.0, false, 6, -0.5)
+	return m.commit()
+
+
+## Wattle: a soft green bush covered in golden puffs.
+static func _wattle() -> ArrayMesh:
+	var m := SceneryMesh.new()
+	var t := Transform3D.IDENTITY
+	m.blob(t, Vector3(0, 0.26, 0), Vector3(0.36, 0.3, 0.34), Color("6f8f4a"), 0.0, false, 8, -0.6)
+	var puffs: Array[Vector3] = [Vector3(0.2, 0.38, 0.12), Vector3(-0.16, 0.42, 0.08), Vector3(0.04, 0.5, -0.12), Vector3(-0.1, 0.3, 0.24), Vector3(0.24, 0.26, -0.16)]
+	for i: int in range(puffs.size()):
+		m.blob(t, puffs[i], Vector3(0.11, 0.1, 0.11), Color("f2c53d") if i % 2 == 0 else Color("f7d45a"), 0.0, false, 60 + i)
 	return m.commit()
 
 
@@ -773,22 +977,87 @@ static func _flower_bed() -> ArrayMesh:
 	return m.commit()
 
 
-static func _haystack() -> ArrayMesh:
+## A short hedgerow run along local X, about 2.1 m long.
+static func _hedge() -> ArrayMesh:
 	var m := SceneryMesh.new()
-	m.blob(Transform3D.IDENTITY, Vector3(0, 0.22, 0), Vector3(0.32, 0.34, 0.32), Color("dcb85e"), 1.0, false, 7, -0.6)
-	m.cylinder(Transform3D.IDENTITY, Vector3(0, 0.5, 0), 0.02, 0.012, 0.16, 4, Color("6e5236"))
+	m.blob(Transform3D.IDENTITY, Vector3(-0.5, 0.24, 0), Vector3(0.62, 0.3, 0.3), Color("3d6b2d"), 1.0, false, 41, -0.6)
+	m.blob(Transform3D.IDENTITY, Vector3(0.5, 0.22, 0.02), Vector3(0.6, 0.28, 0.3), Color("467632"), 1.0, false, 42, -0.6)
 	return m.commit()
 
 
-static func _farmer() -> ArrayMesh:
+## Post-and-rail fence: two metres of rail along local +X from a post at the origin.
+static func _fence() -> ArrayMesh:
 	var m := SceneryMesh.new()
-	var bend := Transform3D(Basis(Vector3.RIGHT, 0.5), Vector3.ZERO)
-	m.cylinder(Transform3D.IDENTITY, Vector3(0.03, 0, 0), 0.025, 0.025, 0.12, 4, Color("3b3a3a"))
-	m.cylinder(Transform3D.IDENTITY, Vector3(-0.03, 0, 0), 0.025, 0.025, 0.12, 4, Color("3b3a3a"))
-	m.cylinder(bend, Vector3(0, 0.1, 0), 0.06, 0.05, 0.17, 5, Color("ffffff"), 1.0)
-	var head: Vector3 = bend * Vector3(0, 0.31, 0)
-	m.blob(Transform3D.IDENTITY, head, Vector3(0.04, 0.045, 0.04), Color("e2b98f"))
-	m.cylinder(Transform3D(Basis(Vector3.RIGHT, 0.5), head + Vector3(0, 0.02, 0)), Vector3.ZERO, 0.12, 0.0, 0.08, 8, Color("efe1b5"))
+	var t := Transform3D.IDENTITY
+	var wood := Color("b8aa90")
+	m.box(t, Vector3(0, 0.15, 0), Vector3(0.05, 0.32, 0.05), wood.darkened(0.12))
+	m.box(t, Vector3(1.0, 0.13, 0), Vector3(0.04, 0.28, 0.04), wood.darkened(0.12))
+	m.box(t, Vector3(1.0, 0.12, 0), Vector3(2.0, 0.035, 0.022), wood)
+	m.box(t, Vector3(1.0, 0.24, 0), Vector3(2.0, 0.035, 0.022), wood)
+	return m.commit()
+
+
+static func _pole() -> ArrayMesh:
+	var m := SceneryMesh.new()
+	var t := Transform3D.IDENTITY
+	m.cylinder(t, Vector3.ZERO, 0.035, 0.028, 1.2, 5, Color("7a6650"))
+	m.box(t, Vector3(0, 1.12, 0), Vector3(0.04, 0.035, 0.46), Color("6d5a46"))
+	for z: float in [-0.18, 0.0, 0.18]:
+		m.box(t, Vector3(0, 1.16, z), Vector3(0.025, 0.04, 0.025), Color("e8e4da"))
+	return m.commit()
+
+
+static func _sheep() -> ArrayMesh:
+	var m := SceneryMesh.new()
+	var t := Transform3D.IDENTITY
+	for x: float in [-0.045, 0.045]:
+		for z: float in [-0.06, 0.06]:
+			m.box(t, Vector3(x, 0.035, z), Vector3(0.022, 0.07, 0.022), Color("2d2a28"))
+	m.blob(t, Vector3(0, 0.12, 0), Vector3(0.085, 0.07, 0.12), Color.WHITE, 1.0, false, 71)
+	m.blob(t, Vector3(0, 0.14, 0.12), Vector3(0.035, 0.04, 0.05), Color("2d2a28"), 0.0, false, 72)
+	return m.commit()
+
+
+static func _cow() -> ArrayMesh:
+	var m := SceneryMesh.new()
+	var t := Transform3D.IDENTITY
+	for x: float in [-0.05, 0.05]:
+		for z: float in [-0.1, 0.1]:
+			m.box(t, Vector3(x, 0.055, z), Vector3(0.035, 0.11, 0.035), Color("3a2f28"))
+	m.box(t, Vector3(0, 0.165, 0), Vector3(0.14, 0.12, 0.3), Color.WHITE, 1.0)
+	m.box(t, Vector3(0, 0.2, 0.19), Vector3(0.09, 0.09, 0.1), Color.WHITE, 1.0)
+	m.box(t, Vector3(0, 0.18, 0.245), Vector3(0.07, 0.05, 0.02), Color("e7c7b5"))
+	m.box(t, Vector3(0, 0.24, 0.18), Vector3(0.13, 0.02, 0.02), Color("e8e0cf"))
+	return m.commit()
+
+
+## Round hay bales lying on their sides: two side by side, or three for the starter.
+static func _bales(starter: bool) -> ArrayMesh:
+	var m := SceneryMesh.new()
+	var spots: Array[Vector3] = [Vector3(-0.2, 0.0, 0.0), Vector3(0.2, 0.0, 0.05)]
+	if starter:
+		spots.append(Vector3(0.0, 0.3, 0.02))
+	for spot: Vector3 in spots:
+		for flip: float in [0.0, PI]:
+			var axis := Transform3D(Basis(Vector3.UP, 0.0) * Basis(Vector3.RIGHT, PI * 0.5 + flip), spot + Vector3(0, 0.16, 0))
+			m.cylinder(axis, Vector3.ZERO, 0.165, 0.16, 0.15, 9, Color("d2ad5e"), 0.0, true)
+	return m.commit()
+
+
+static func _tractor() -> ArrayMesh:
+	var m := SceneryMesh.new()
+	var t := Transform3D.IDENTITY
+	var paint := Color("3f8a3a")
+	m.box(t, Vector3(0, 0.17, 0.1), Vector3(0.14, 0.12, 0.3), paint)
+	m.box(t, Vector3(0, 0.27, -0.08), Vector3(0.18, 0.04, 0.18), paint.darkened(0.2))
+	m.box(t, Vector3(0, 0.38, -0.08), Vector3(0.17, 0.18, 0.15), Color("cfe0e6"))
+	m.box(t, Vector3(0, 0.48, -0.08), Vector3(0.2, 0.025, 0.19), Color("f2c63d"))
+	m.box(t, Vector3(0.04, 0.3, 0.2), Vector3(0.02, 0.12, 0.02), Color("2b2b2b"))
+	for side: float in [-1.0, 1.0]:
+		var rear := Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(side * 0.12, 0.13, -0.08))
+		m.cylinder(rear, Vector3(0, -0.04, 0), 0.13, 0.13, 0.08, 8, Color("2a2a2a"))
+		var front := Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(side * 0.09, 0.07, 0.2))
+		m.cylinder(front, Vector3(0, -0.03, 0), 0.07, 0.07, 0.06, 8, Color("2a2a2a"))
 	return m.commit()
 
 
@@ -801,204 +1070,303 @@ static func _duck() -> ArrayMesh:
 	return m.commit()
 
 
+## Small timber rowboat with painted sides (tinted) and a pair of oars.
 static func _boat() -> ArrayMesh:
 	var m := SceneryMesh.new()
-	var hull := Color("6b4a2e")
-	var length: float = 1.7
-	var segments: int = 8
+	var length: float = 1.1
+	var segments: int = 7
 	m.pivot(Vector3(0, 0.05, 0))
 	for i: int in range(segments):
 		var z0: float = -length * 0.5 + length * float(i) / segments
 		var z1: float = -length * 0.5 + length * float(i + 1) / segments
-		var w0: float = 0.22 * pow(sin(PI * float(i) / segments), 0.6)
-		var w1: float = 0.22 * pow(sin(PI * float(i + 1) / segments), 0.6)
-		var y0: float = 0.12 + 0.1 * pow(absf(z0) / (length * 0.5), 3.0)
-		var y1: float = 0.12 + 0.1 * pow(absf(z1) / (length * 0.5), 3.0)
+		var w0: float = 0.2 * pow(sin(PI * float(i) / segments), 0.55)
+		var w1: float = 0.2 * pow(sin(PI * float(i + 1) / segments), 0.55)
 		for side: float in [-1.0, 1.0]:
-			m.quad(Vector3(side * w0, y0, z0), Vector3(side * w1, y1, z1), Vector3(side * w1 * 0.5, -0.04, z1), Vector3(side * w0 * 0.5, -0.04, z0), hull)
-		m.quad(Vector3(-w0 * 0.85, 0.06, z0), Vector3(w0 * 0.85, 0.06, z0), Vector3(w1 * 0.85, 0.06, z1), Vector3(-w1 * 0.85, 0.06, z1), Color("a27b52"))
-	# Bamboo cover (mui thuyền) over the middle.
-	m.pivot(Vector3(0, 0.12, 0.05))
-	for i: int in range(5):
-		var a0: float = PI * float(i) / 5.0
-		var a1: float = PI * float(i + 1) / 5.0
-		var p0 := Vector3(cos(a0) * 0.2, 0.12 + sin(a0) * 0.2, 0.0)
-		var p1 := Vector3(cos(a1) * 0.2, 0.12 + sin(a1) * 0.2, 0.0)
-		m.quad(p0 + Vector3(0, 0, -0.25), p1 + Vector3(0, 0, -0.25), p1 + Vector3(0, 0, 0.35), p0 + Vector3(0, 0, 0.35), Color("4e3b29"))
-	# Rower with a conical hat at the stern.
-	m.cylinder(Transform3D.IDENTITY, Vector3(0, 0.06, 0.6), 0.05, 0.045, 0.2, 5, Color("4f6f9a"))
-	m.blob(Transform3D.IDENTITY, Vector3(0, 0.3, 0.6), Vector3(0.04, 0.045, 0.04), Color("e2b98f"))
-	m.cylinder(Transform3D.IDENTITY, Vector3(0, 0.32, 0.6), 0.11, 0.0, 0.07, 8, Color("efe1b5"))
-	m.cylinder(Transform3D(Basis(Vector3.RIGHT, 0.7), Vector3(0.08, 0.1, 0.62)), Vector3.ZERO, 0.012, 0.012, 0.55, 4, Color("8a6a48"))
+			m.quad(Vector3(side * w0, 0.12, z0), Vector3(side * w1, 0.12, z1), Vector3(side * w1 * 0.5, -0.03, z1), Vector3(side * w0 * 0.5, -0.03, z0), Color.WHITE, 1.0)
+		m.quad(Vector3(-w0 * 0.85, 0.05, z0), Vector3(w0 * 0.85, 0.05, z0), Vector3(w1 * 0.85, 0.05, z1), Vector3(-w1 * 0.85, 0.05, z1), Color("a27b52"))
+	m.box(Transform3D.IDENTITY, Vector3(0, 0.09, 0.05), Vector3(0.34, 0.025, 0.08), Color("8a6a48"))
+	m.box(Transform3D(Basis(Vector3.UP, 0.3), Vector3(0.05, 0.12, 0.05)), Vector3.ZERO, Vector3(0.5, 0.015, 0.03), Color("c9a87a"))
 	return m.commit()
 
 
-## Narrow tube house: front faces local +Z at z = 0, body extends to z = -3.
-static func _tube_house(floors: int, roof: int) -> ArrayMesh:
+## Weatherboard cottage: tinted walls with board lines, an iron roof, a front
+## verandah on white posts, a door, windows that light at night and a chimney.
+## Front faces local +Z at z = 0; the house extends to z = -1.
+static func _cottage(roof: Color) -> ArrayMesh:
 	var m := SceneryMesh.new()
 	var t := Transform3D.IDENTITY
-	var floor_height: float = 0.54
-	var depth: float = 3.0
-	var height: float = floor_height * floors
-	m.box(t, Vector3(0, height * 0.5, -depth * 0.5), Vector3(0.98, height, depth), Color.WHITE, 1.0)
-	var signs: Array[Color] = [Color("d64933"), Color("2f6fb0"), Color("e8b04a"), Color("2f8a57"), Color("c8553d")]
-	var shutters: Array[Color] = [Color("3e8e6e"), Color("4d7fa8"), Color("3e8e6e"), Color("8a5a3c")]
-	# Ground floor shop: dark opening, goods and a signboard.
-	m.box(t, Vector3(0, 0.22, 0.005), Vector3(0.78, 0.42, 0.02), Color("3a3d42"))
-	m.box(t, Vector3(-0.2, 0.1, 0.06), Vector3(0.22, 0.18, 0.1), Color(["e8b04a", "8fd3c1", "f0a8a0"][floors % 3]))
-	m.box(t, Vector3(0, 0.5, 0.025), Vector3(0.9, 0.12, 0.04), signs[(floors + roof) % signs.size()])
-	m.box(t, Vector3(0, 0.6, 0.12), Vector3(0.98, 0.02, 0.24), Color("c9c2b3"))
-	for level: int in range(1, floors):
-		var y: float = floor_height * level
-		m.box(t, Vector3(0, y + 0.02, 0.11), Vector3(0.94, 0.04, 0.22), Color("d8d2c4"))
-		m.box(t, Vector3(0, y + 0.13, 0.215), Vector3(0.94, 0.16, 0.015), Color("2e3a36"))
-		m.box(t, Vector3(0, y + 0.27, 0.005), Vector3(0.52, 0.4, 0.02), shutters[(level + roof) % shutters.size()])
-		m.box(t, Vector3(0, y + 0.27, 0.012), Vector3(0.06, 0.4, 0.02), Color("f4f1ea"))
-		m.blob(t, Vector3(-0.36, y + 0.12, 0.13), Vector3(0.09, 0.1, 0.08), Color("4e9a3a"), 0.0, false, level)
-		m.blob(t, Vector3(0.36, y + 0.12, 0.13), Vector3(0.08, 0.09, 0.08), Color("e56b8a") if level % 2 == 1 else Color("5aa845"), 0.0, false, level + 9)
-	match roof:
-		0:
-			m.box(t, Vector3(0, height + 0.05, -0.02), Vector3(1.0, 0.1, 0.04), Color.WHITE, 1.0)
-			m.box(t, Vector3(0, height + 0.25, -depth * 0.72), Vector3(0.9, 0.5, 1.2), Color.WHITE, 1.0)
-			m.gable(t, Vector3(0, height + 0.5, -depth * 0.72), Vector3(1.02, 0.3, 1.36), Color("c8553d"), Color.WHITE, 1.0)
-			m.cylinder(Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3(0.3, height + 0.17, -depth * 0.35)), Vector3(0, -0.18, 0), 0.1, 0.1, 0.36, 6, Color("cfd4d8"))
-			m.blob(t, Vector3(-0.25, height + 0.08, -0.5), Vector3(0.13, 0.12, 0.13), Color("5aa845"), 0.0, false, 31)
-		1:
-			m.gable(t, Vector3(0, height, -0.75), Vector3(1.08, 0.38, 1.7), Color("c8553d"), Color.WHITE, 1.0)
-			m.box(t, Vector3(0, height + 0.05, -depth * 0.72), Vector3(0.98, 0.1, 1.5), Color.WHITE, 1.0)
-			m.blob(t, Vector3(0.2, height + 0.12, -2.2), Vector3(0.14, 0.13, 0.14), Color("5aa845"), 0.0, false, 33)
-		2:
-			var turn := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3.ZERO)
-			m.gable(turn, Vector3(depth * 0.5 - 0.06, height, 0), Vector3(depth + 0.2, 0.45, 1.06), Color("b8483a"), Color.WHITE, 1.0)
+	m.box(t, Vector3(0, 0.31, -0.55), Vector3(1.3, 0.62, 1.0), Color.WHITE, 1.0)
+	for y: float in [0.14, 0.28, 0.42]:
+		m.box(t, Vector3(0, y, -0.049), Vector3(1.3, 0.012, 0.012), Color(0.82, 0.82, 0.82), 1.0)
+	m.gable(t, Vector3(0, 0.62, -0.55), Vector3(1.46, 0.42, 1.2), roof, Color.WHITE, 1.0)
+	m.box(Transform3D(Basis(Vector3.RIGHT, 0.16), Vector3(0, 0.55, -0.05)), Vector3(0, 0, 0.24), Vector3(1.4, 0.03, 0.5), roof.lightened(0.12))
+	for x: float in [-0.64, -0.2, 0.2, 0.64]:
+		m.box(t, Vector3(x, 0.27, 0.38), Vector3(0.04, 0.5, 0.04), TRIM)
+	m.box(t, Vector3(0, 0.025, 0.17), Vector3(1.36, 0.05, 0.46), Color("a7845d"))
+	m.box(t, Vector3(0.12, 0.21, -0.045), Vector3(0.17, 0.34, 0.02), Color("7c3a30"))
+	for x: float in [-0.38, 0.42]:
+		m.box(t, Vector3(x, 0.33, -0.048), Vector3(0.27, 0.23, 0.014), TRIM)
+		m.box(t, Vector3(x, 0.33, -0.042), Vector3(0.21, 0.17, 0.014), GLASS, 2.0)
+	for x: float in [-0.652, 0.652]:
+		m.box(t, Vector3(x, 0.33, -0.62), Vector3(0.012, 0.18, 0.26), GLASS, 2.0)
+	m.box(t, Vector3(0.38, 0.86, -0.78), Vector3(0.13, 0.36, 0.13), Color("9c4a36"))
 	return m.commit()
 
 
-## Nhà cấp 4: single storey, tile roof, front veranda with columns.
-static func _old_house() -> ArrayMesh:
+## Red-brick bungalow with a terracotta roof, white trim and a little gabled porch.
+static func _brick_house() -> ArrayMesh:
 	var m := SceneryMesh.new()
 	var t := Transform3D.IDENTITY
-	m.box(t, Vector3(0, 0.3, -1.0), Vector3(0.98, 0.6, 1.6), Color.WHITE, 1.0)
-	m.gable(t, Vector3(0, 0.6, -0.85), Vector3(1.1, 0.42, 2.1), Color("c8553d"), Color.WHITE, 1.0)
-	for x: float in [-0.42, 0.0, 0.42]:
-		m.box(t, Vector3(x, 0.3, -0.05), Vector3(0.05, 0.6, 0.05), Color("8a5a3c"))
-	m.box(t, Vector3(-0.2, 0.24, -0.19), Vector3(0.2, 0.36, 0.02), Color("8a5a3c"))
-	m.box(t, Vector3(0.22, 0.3, -0.19), Vector3(0.22, 0.2, 0.02), Color("3e8e6e"))
-	m.box(t, Vector3(0, 0.02, -0.05), Vector3(1.0, 0.04, 0.3), Color("c9b48c"))
+	var brick := Color("a9573f")
+	m.box(t, Vector3(0, 0.3, -0.55), Vector3(1.2, 0.6, 1.0), brick)
+	m.box(t, Vector3(0, 0.02, -0.55), Vector3(1.24, 0.04, 1.04), Color("7d3e2e"))
+	m.gable(t, Vector3(0, 0.6, -0.55), Vector3(1.36, 0.44, 1.2), Color("c66a3c"), brick)
+	m.box(t, Vector3(-0.26, 0.24, -0.02), Vector3(0.36, 0.48, 0.1), brick)
+	m.gable(t, Vector3(-0.26, 0.48, -0.02), Vector3(0.46, 0.18, 0.18), Color("c66a3c"), brick)
+	m.box(t, Vector3(-0.26, 0.19, 0.035), Vector3(0.16, 0.3, 0.02), Color("2f4f5f"))
+	for x: float in [0.18, 0.42]:
+		m.box(t, Vector3(x, 0.32, -0.048), Vector3(0.2, 0.25, 0.014), TRIM)
+		m.box(t, Vector3(x, 0.32, -0.042), Vector3(0.15, 0.19, 0.014), GLASS, 2.0)
+	m.box(t, Vector3(0.602, 0.32, -0.6), Vector3(0.012, 0.18, 0.3), GLASS, 2.0)
+	m.box(t, Vector3(-0.36, 0.84, -0.8), Vector3(0.12, 0.32, 0.12), brick.darkened(0.1))
 	return m.commit()
 
 
-static func _banyan() -> ArrayMesh:
+## Main-street shop: two storeys behind a tinted parapet, a lit shopfront and a
+## street verandah on posts over the footpath. Front at z = 0, depth 1.3.
+static func _shop() -> ArrayMesh:
 	var m := SceneryMesh.new()
 	var t := Transform3D.IDENTITY
-	var bark := Color("6b5240")
-	m.cylinder(t, Vector3.ZERO, 0.32, 0.22, 1.25, 7, bark)
-	for i: int in range(6):
-		var angle: float = TAU * float(i) / 6.0 + 0.3
-		var root := Transform3D(Basis(Vector3.UP, -angle) * Basis(Vector3.FORWARD, 0.75), Vector3(cos(angle) * 0.22, 0.0, sin(angle) * 0.22))
-		m.cylinder(root, Vector3.ZERO, 0.1, 0.04, 0.42, 4, bark.darkened(0.1))
+	m.box(t, Vector3(0, 0.55, -0.65), Vector3(0.98, 1.1, 1.3), Color.WHITE, 1.0)
+	m.box(t, Vector3(0, 1.2, -0.03), Vector3(1.0, 0.2, 0.06), Color.WHITE, 1.0)
+	m.box(t, Vector3(0, 1.31, -0.03), Vector3(1.02, 0.03, 0.08), TRIM)
+	m.box(t, Vector3(0, 1.1, -0.7), Vector3(0.94, 0.04, 1.2), Color("8d949a"))
+	m.box(t, Vector3(0, 0.25, -0.004), Vector3(0.84, 0.42, 0.02), Color("37434c"))
+	m.box(t, Vector3(-0.12, 0.27, 0.004), Vector3(0.5, 0.34, 0.012), GLASS, 2.0)
+	m.box(t, Vector3(0.3, 0.22, 0.004), Vector3(0.16, 0.36, 0.012), Color("5b3a2c"))
+	for x: float in [-0.27, 0.27]:
+		m.box(t, Vector3(x, 0.8, -0.002), Vector3(0.22, 0.28, 0.014), TRIM)
+		m.box(t, Vector3(x, 0.8, 0.004), Vector3(0.17, 0.22, 0.014), GLASS, 2.0)
+	m.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, 0.58, 0.0)), Vector3(0, 0, 0.36), Vector3(1.0, 0.03, 0.72), Color("6f8b7d"))
+	m.box(t, Vector3(0, 0.6, 0.71), Vector3(1.0, 0.06, 0.02), Color("e9e2cf"))
+	for x: float in [-0.46, 0.46]:
+		m.box(t, Vector3(x, 0.28, 0.7), Vector3(0.035, 0.56, 0.035), Color("2f4f44"))
+	return m.commit()
+
+
+## Stone church with a slate roof, a square tower and a tall spire. Tower front at
+## local +Z; the nave runs back along -Z.
+static func _church() -> ArrayMesh:
+	var m := SceneryMesh.new()
+	var t := Transform3D.IDENTITY
+	var stone := Color("e4dccb")
+	var slate := Color("59616d")
+	m.box(t, Vector3(0, 0.45, -1.55), Vector3(1.2, 0.9, 2.3), stone)
+	m.gable(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3.ZERO), Vector3(1.55, 0.9, 0), Vector3(2.5, 0.72, 1.4), slate, stone)
+	m.box(t, Vector3(0, 0.78, -0.2), Vector3(0.62, 1.56, 0.62), stone)
+	m.box(t, Vector3(0, 1.58, -0.2), Vector3(0.7, 0.06, 0.7), stone.darkened(0.1))
+	m.cylinder(Transform3D(Basis(Vector3.UP, PI * 0.25), Vector3(0, 1.6, -0.2)), Vector3.ZERO, 0.46, 0.0, 1.45, 4, slate)
+	m.box(t, Vector3(0, 3.16, -0.2), Vector3(0.03, 0.22, 0.03), Color("e8c75a"))
+	m.box(t, Vector3(0, 3.2, -0.2), Vector3(0.13, 0.03, 0.03), Color("e8c75a"))
+	m.box(t, Vector3(0, 0.25, 0.112), Vector3(0.22, 0.42, 0.02), Color("5b3a2c"))
+	m.box(t, Vector3(0, 1.1, 0.112), Vector3(0.18, 0.26, 0.02), GLASS, 2.0)
+	m.box(t, Vector3(0, 1.36, 0.115), Vector3(0.2, 0.2, 0.02), Color("f6f2e6"))
+	for z: float in [-0.85, -1.35, -1.85, -2.35]:
+		for x: float in [-0.605, 0.605]:
+			m.box(t, Vector3(x, 0.48, z), Vector3(0.015, 0.36, 0.14), Color("5b6f96"), 2.0)
+	return m.commit()
+
+
+## Red barn (tinted) with an iron roof, white corner trim and a braced double door.
+## Door at local +Z; the barn runs back along -Z.
+static func _barn() -> ArrayMesh:
+	var m := SceneryMesh.new()
+	var t := Transform3D.IDENTITY
+	m.box(t, Vector3(0, 0.42, -1.0), Vector3(1.4, 0.84, 2.0), Color.WHITE, 1.0)
+	m.gable(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3.ZERO), Vector3(1.0, 0.84, 0), Vector3(2.16, 0.58, 1.56), Color("5c636b"), Color.WHITE, 1.0)
+	for x: float in [-0.69, 0.69]:
+		m.box(t, Vector3(x, 0.42, 0.005), Vector3(0.05, 0.84, 0.03), TRIM)
+	m.box(t, Vector3(0, 0.3, 0.004), Vector3(0.66, 0.6, 0.02), Color(0.78, 0.78, 0.78), 1.0)
+	m.box(t, Vector3(0, 0.3, 0.016), Vector3(0.66, 0.035, 0.012), TRIM)
+	m.box(Transform3D(Basis(Vector3.BACK, 0.74), Vector3(0, 0.3, 0.018)), Vector3.ZERO, Vector3(0.86, 0.03, 0.012), TRIM)
+	m.box(Transform3D(Basis(Vector3.BACK, -0.74), Vector3(0, 0.3, 0.018)), Vector3.ZERO, Vector3(0.86, 0.03, 0.012), TRIM)
+	m.box(t, Vector3(0, 0.98, 0.006), Vector3(0.24, 0.2, 0.02), TRIM)
+	m.box(t, Vector3(0, 0.98, 0.014), Vector3(0.18, 0.14, 0.012), GLASS, 2.0)
+	return m.commit()
+
+
+static func _silos() -> ArrayMesh:
+	var m := SceneryMesh.new()
+	var t := Transform3D.IDENTITY
+	var steel := Color("c9ced3")
+	for spot: Vector4 in [Vector4(0, 0, 0, 0.3), Vector4(0.66, 0, 0.12, 0.25)]:
+		var base := Vector3(spot.x, 0, spot.z)
+		var height: float = 1.7 if spot.w > 0.28 else 1.4
+		m.cylinder(t, base, spot.w, spot.w, height, 10, steel, 0.0, false)
+		m.cylinder(t, base + Vector3(0, height, 0), spot.w + 0.02, 0.0, 0.3, 10, Color("aab1b8"))
+		for y: float in [0.5, 1.0]:
+			m.cylinder(t, base + Vector3(0, y, 0), spot.w + 0.012, spot.w + 0.012, 0.03, 10, Color("9fa7ae"), 0.0, false)
+	return m.commit()
+
+
+## Open-fronted machinery shed (tinted iron).
+static func _shed() -> ArrayMesh:
+	var m := SceneryMesh.new()
+	var t := Transform3D.IDENTITY
+	m.box(t, Vector3(0, 0.3, -0.55), Vector3(1.8, 0.6, 1.1), Color.WHITE, 1.0)
+	m.gable(t, Vector3(0, 0.6, -0.55), Vector3(1.9, 0.2, 1.22), Color("8c959c"), Color.WHITE, 1.0)
+	m.box(t, Vector3(0, 0.26, -0.004), Vector3(1.5, 0.5, 0.02), Color("2f3337"))
+	return m.commit()
+
+
+## Windpump: a tapering steel lattice tower with a tail vane, beside a round tank.
+## The fan is a separate rotor (_windpump_fan) at (0, 1.68, 0.13).
+static func _windpump() -> ArrayMesh:
+	var m := SceneryMesh.new()
+	var steel := Color("b9bfc4")
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var foot := Vector3(corner.x * 0.2, 0.0, corner.y * 0.2)
+		var top := Vector3(corner.x * 0.04, 1.6, corner.y * 0.04)
+		var leg: Vector3 = top - foot
+		m.cylinder(Transform3D(Basis(Quaternion(Vector3.UP, leg.normalized())), foot), Vector3.ZERO, 0.018, 0.014, leg.length(), 4, steel)
+	for y: float in [0.5, 1.05]:
+		var half: float = lerpf(0.2, 0.04, y / 1.6)
+		m.box(Transform3D.IDENTITY, Vector3(0, y, 0), Vector3(half * 2.0 + 0.02, 0.02, half * 2.0 + 0.02), steel.darkened(0.1))
+	m.box(Transform3D.IDENTITY, Vector3(0, 1.66, 0.02), Vector3(0.08, 0.08, 0.2), Color("8f969c"))
+	m.box(Transform3D.IDENTITY, Vector3(0, 1.68, -0.32), Vector3(0.012, 0.03, 0.4), steel)
+	m.box(Transform3D.IDENTITY, Vector3(0, 1.7, -0.52), Vector3(0.012, 0.18, 0.2), Color("d9dde0"))
+	m.cylinder(Transform3D.IDENTITY, Vector3(0.55, 0, 0.35), 0.3, 0.3, 0.36, 10, Color("c8cdd2"), 0.0, false)
+	m.cylinder(Transform3D.IDENTITY, Vector3(0.55, 0.36, 0.35), 0.31, 0.0, 0.1, 10, Color("aeb5bb"))
+	return m.commit()
+
+
+## Fan for the windpump: blades in the local XY plane, turning about local Z.
+static func _windpump_fan() -> ArrayMesh:
+	var m := SceneryMesh.new()
+	for i: int in range(12):
+		var angle: float = TAU * float(i) / 12.0
+		var blade := Transform3D(Basis(Vector3.BACK, angle) * Basis(Vector3.UP, 0.35), Vector3.ZERO)
+		m.box(blade, Vector3(0, 0.2, 0), Vector3(0.07, 0.24, 0.008), Color("e6e9eb"))
+	m.cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO), Vector3(0, -0.02, 0), 0.05, 0.05, 0.04, 8, Color("9aa1a7"))
+	return m.commit()
+
+
+## Wind turbine tower and nacelle; the rotor (_rotor) sits at (0, 5.05, 0.3).
+static func _turbine() -> ArrayMesh:
+	var m := SceneryMesh.new()
+	var t := Transform3D.IDENTITY
+	var white := Color("eef0f1")
+	m.cylinder(t, Vector3.ZERO, 0.13, 0.07, 5.0, 8, white)
+	m.box(t, Vector3(0, 5.05, 0.0), Vector3(0.18, 0.18, 0.5), white)
+	return m.commit()
+
+
+static func _rotor() -> ArrayMesh:
+	var m := SceneryMesh.new()
+	var white := Color("f3f4f5")
+	m.blob(Transform3D.IDENTITY, Vector3.ZERO, Vector3(0.11, 0.11, 0.14), white, 0.0, false, 81)
+	for i: int in range(3):
+		var blade := Transform3D(Basis(Vector3.BACK, TAU * float(i) / 3.0) * Basis(Vector3.UP, 0.25), Vector3.ZERO)
+		m.box(blade, Vector3(0.02, 1.05, 0), Vector3(0.12, 2.0, 0.025), white)
+		m.box(blade, Vector3(0.01, 2.1, 0), Vector3(0.07, 0.22, 0.02), white)
+	return m.commit()
+
+
+## Two-lane road bridge: a flat concrete deck on two piers with steel guard rails,
+## sloping down to meet the painted highway on each bank. Spans local X.
+static func _road_bridge() -> ArrayMesh:
+	var m := SceneryMesh.new()
+	var t := Transform3D.IDENTITY
+	var concrete := Color("cbc7bc")
+	var tarmac := Color("55585e")
+	var half: float = 3.9
+	m.box(t, Vector3(0, -0.04, 0), Vector3(half * 2.0, 0.14, 1.62), concrete)
+	m.box(t, Vector3(0, 0.032, 0), Vector3(half * 2.0, 0.012, 1.3), tarmac)
+	for x: int in range(-7, 8, 2):
+		m.box(t, Vector3(float(x) * 0.5, 0.04, 0), Vector3(0.45, 0.004, 0.05), Color("f0eee6"))
+	for side: float in [-1.0, 1.0]:
+		var ramp := Transform3D(Basis(Vector3.BACK, side * -0.13), Vector3(side * (half + 0.36), -0.06, 0))
+		m.box(ramp, Vector3.ZERO, Vector3(0.76, 0.1, 1.62), concrete)
+		m.box(ramp, Vector3(0, 0.055, 0), Vector3(0.76, 0.012, 1.3), tarmac)
+		m.box(t, Vector3(0, 0.08, side * 0.76), Vector3(half * 2.0, 0.08, 0.06), concrete.lightened(0.1))
+		m.box(t, Vector3(0, 0.2, side * 0.77), Vector3(half * 2.0, 0.04, 0.03), Color("b5bcc2"))
+		for x: int in range(-7, 8):
+			m.box(t, Vector3(float(x) * 0.55, 0.15, side * 0.77), Vector3(0.03, 0.1, 0.03), Color("9aa2a9"))
+	for x: float in [-1.4, 1.4]:
+		m.box(t, Vector3(x, -0.5, 0), Vector3(0.3, 0.8, 1.1), concrete.darkened(0.08))
+	return m.commit()
+
+
+# --- Starter props ----------------------------------------------------------------
+
+## A big old river red gum: thick pale trunk with grey bark patches and a broad crown.
+static func _big_gum() -> ArrayMesh:
+	var m := SceneryMesh.new()
+	var t := Transform3D.IDENTITY
+	var bark := Color("e2dccf")
+	m.cylinder(t, Vector3.ZERO, 0.22, 0.15, 1.1, 7, bark)
 	for i: int in range(4):
-		var angle: float = TAU * float(i) / 4.0 + 0.7
-		var limb := Transform3D(Basis(Vector3.UP, -angle) * Basis(Vector3.FORWARD, 0.95), Vector3(0, 1.0, 0))
-		m.cylinder(limb, Vector3.ZERO, 0.12, 0.07, 0.85, 5, bark)
-	m.cylinder(t, Vector3(0, 0.62, 0), 0.315, 0.31, 0.1, 7, Color("c8553d"))
-	for i: int in range(9):
-		var angle: float = TAU * float(i) / 9.0
-		var reach: float = 0.55 + 0.35 * float(i % 3) / 2.0
-		m.cylinder(t, Vector3(cos(angle) * reach, 0.0, sin(angle) * reach), 0.018, 0.012, 1.55, 3, Color("7d6450"))
-	var leaves: Array[Color] = [Color("4f8f3a"), Color("5c9c42"), Color("67a848"), Color("578f3c")]
-	var canopy: Array[Vector4] = [Vector4(0, 2.15, 0, 0.95), Vector4(0.85, 1.85, 0.25, 0.75), Vector4(-0.8, 1.9, -0.2, 0.78),
-		Vector4(0.2, 1.9, 0.9, 0.72), Vector4(-0.25, 1.95, -0.88, 0.74), Vector4(0.6, 2.35, -0.55, 0.6), Vector4(-0.55, 2.4, 0.5, 0.62)]
-	for i: int in range(canopy.size()):
-		var c: Vector4 = canopy[i]
-		m.blob(t, Vector3(c.x, c.y, c.z), Vector3(c.w * 1.05, c.w * 0.62, c.w), leaves[i % leaves.size()], 0.0, true, i + 50)
-	return m.commit()
-
-
-static func _tea_stall(compact: bool) -> ArrayMesh:
-	var m := SceneryMesh.new()
-	var t := Transform3D.IDENTITY
-	var wood := Color("9a6b44")
-	m.box(t, Vector3(0, 0.16, 0), Vector3(0.5, 0.04, 0.3), wood)
-	for x: float in [-0.22, 0.22]:
-		for z: float in [-0.12, 0.12]:
-			m.box(t, Vector3(x, 0.07, z), Vector3(0.03, 0.14, 0.03), wood.darkened(0.2))
-	m.cylinder(t, Vector3(-0.12, 0.18, 0.02), 0.035, 0.035, 0.13, 6, Color("d64933"))
-	m.cylinder(t, Vector3(0.1, 0.18, -0.04), 0.03, 0.025, 0.06, 6, Color("e8e2d0"))
+		var angle: float = TAU * float(i) / 4.0 + 0.3
+		m.box(Transform3D(Basis(Vector3.UP, -angle), Vector3(cos(angle) * 0.17, 0.45 + 0.15 * float(i % 2), sin(angle) * 0.17)), Vector3.ZERO, Vector3(0.04, 0.3, 0.12), Color("b7ad9b"))
 	for i: int in range(4):
-		m.cylinder(t, Vector3(0.05 + 0.02 * i, 0.18, 0.08), 0.012, 0.014, 0.04, 5, Color("e8b04a"))
-	var stools: Array[Vector3] = [Vector3(-0.38, 0, 0.0), Vector3(0.38, 0, 0.04), Vector3(-0.1, 0, 0.3), Vector3(0.18, 0, 0.3), Vector3(0.12, 0, -0.32)]
-	for i: int in range(stools.size()):
-		m.cylinder(t, stools[i], 0.055, 0.065, 0.1, 6, Color("d64933") if i % 3 != 1 else Color("3f7fc4"))
-	# Glass cabinet of the vendor and the big umbrella.
-	m.box(t, Vector3(-0.3, 0.16, -0.32), Vector3(0.3, 0.32, 0.16), Color("e9f1f2"))
-	m.box(t, Vector3(-0.3, 0.33, -0.32), Vector3(0.32, 0.03, 0.18), Color("3f7fc4"))
-	if not compact:
-		m.box(t, Vector3(0.45, 0.12, -0.3), Vector3(0.5, 0.04, 0.14), wood)
-	m.cylinder(t, Vector3(0.0, 0.0, -0.05), 0.015, 0.015, 0.95, 4, Color("d8d2c4"))
-	m.pivot(Vector3(0, 0.8, -0.05))
-	var panels: int = 8
-	for i: int in range(panels):
-		var a0: float = TAU * float(i) / panels
-		var a1: float = TAU * float(i + 1) / panels
-		var color := Color("d64933") if i % 2 == 0 else Color("f4f1ea")
-		m.triangle(Vector3(0, 1.02, -0.05), Vector3(cos(a0) * 0.62, 0.82, -0.05 + sin(a0) * 0.62), Vector3(cos(a1) * 0.62, 0.82, -0.05 + sin(a1) * 0.62), color)
-	m.pivot(Vector3(0, 1.2, -0.05))
-	for i: int in range(panels):
-		var a0: float = TAU * float(i) / panels
-		var a1: float = TAU * float(i + 1) / panels
-		m.triangle(Vector3(0, 1.0, -0.05), Vector3(cos(a0) * 0.62, 0.81, -0.05 + sin(a0) * 0.62), Vector3(cos(a1) * 0.62, 0.81, -0.05 + sin(a1) * 0.62), Color("8a3a2c"))
+		var angle: float = TAU * float(i) / 4.0 + 0.8
+		var limb := Transform3D(Basis(Vector3.UP, -angle) * Basis(Vector3.FORWARD, 0.7 + 0.1 * float(i % 2)), Vector3(0, 0.95, 0))
+		m.cylinder(limb, Vector3.ZERO, 0.1, 0.05, 0.9, 5, bark)
+	var leaves: Array[Color] = [Color("557f3f"), Color("4b7339"), Color("628a47"), Color("517b3d")]
+	var crown: Array[Vector4] = [Vector4(0, 2.0, 0, 0.7), Vector4(0.75, 1.75, 0.2, 0.55), Vector4(-0.7, 1.8, -0.15, 0.58),
+		Vector4(0.15, 1.78, 0.75, 0.52), Vector4(-0.2, 1.85, -0.75, 0.55), Vector4(0.5, 2.2, -0.45, 0.45), Vector4(-0.45, 2.25, 0.4, 0.46)]
+	for i: int in range(crown.size()):
+		var c: Vector4 = crown[i]
+		m.blob(t, Vector3(c.x, c.y, c.z), Vector3(c.w * 1.1, c.w * 0.55, c.w), leaves[i % leaves.size()], 0.0, true, i + 50)
 	return m.commit()
 
 
-static func _milestone() -> ArrayMesh:
+## Country bus shelter facing local +Z, with a bench, a timetable and the stop sign.
+static func _bus_stop() -> ArrayMesh:
 	var m := SceneryMesh.new()
 	var t := Transform3D.IDENTITY
-	m.box(t, Vector3(0, 0.03, 0), Vector3(0.3, 0.06, 0.16), Color("bdb6a6"))
-	m.box(t, Vector3(0, 0.2, 0), Vector3(0.22, 0.3, 0.1), Color("f6f3ea"))
-	m.box(t, Vector3(0, 0.4, 0), Vector3(0.22, 0.1, 0.101), Color("d64933"))
-	m.cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.45, 0)), Vector3(0, -0.05, 0), 0.11, 0.11, 0.1, 8, Color("d64933"))
-	m.box(t, Vector3(0, 0.22, 0.052), Vector3(0.12, 0.025, 0.004), Color("2e3a36"))
-	m.box(t, Vector3(0, 0.17, 0.052), Vector3(0.08, 0.025, 0.004), Color("2e3a36"))
+	var frame := Color("2f6f5a")
+	m.box(t, Vector3(0, 0.02, 0), Vector3(0.8, 0.04, 0.42), Color("c9c4b6"))
+	m.box(t, Vector3(0, 0.28, -0.14), Vector3(0.66, 0.42, 0.025), Color("b7d4df"))
+	for x: float in [-0.33, 0.33]:
+		m.box(t, Vector3(x, 0.26, -0.02), Vector3(0.03, 0.48, 0.28), Color("a9c7d2"))
+		m.box(t, Vector3(x, 0.26, -0.14), Vector3(0.04, 0.5, 0.04), frame)
+		m.box(t, Vector3(x, 0.26, 0.1), Vector3(0.04, 0.5, 0.04), frame)
+	m.box(Transform3D(Basis(Vector3.RIGHT, 0.1), Vector3(0, 0.52, -0.02)), Vector3.ZERO, Vector3(0.76, 0.035, 0.38), frame)
+	m.box(t, Vector3(0, 0.13, -0.08), Vector3(0.5, 0.035, 0.11), Color("a7845d"))
+	m.box(t, Vector3(0.12, 0.33, -0.125), Vector3(0.16, 0.2, 0.01), Color("f4efe1"))
+	m.cylinder(t, Vector3(0.48, 0, 0.12), 0.015, 0.015, 0.66, 5, Color("c8ccd0"))
+	m.box(t, Vector3(0.48, 0.6, 0.12), Vector3(0.16, 0.16, 0.02), Color("2f8a57"))
+	m.box(t, Vector3(0.48, 0.6, 0.132), Vector3(0.1, 0.03, 0.004), TRIM)
 	return m.commit()
 
 
-static func _bridge() -> ArrayMesh:
+## Welcome sign: a framed board on two timber posts above a little flower bed. The
+## lettering is a Label3D on the board (see _welcome_label).
+static func _welcome_sign() -> ArrayMesh:
 	var m := SceneryMesh.new()
 	var t := Transform3D.IDENTITY
-	var deck := Color("d9d0bd")
-	var rail := Color("c8553d")
-	var half: float = 4.6
-	var rise: float = 0.42
-	var steps: int = 8
-	for i: int in range(steps):
-		var x0: float = -half + 2.0 * half * float(i) / steps
-		var x1: float = -half + 2.0 * half * float(i + 1) / steps
-		var y0: float = rise * sin(PI * float(i) / steps)
-		var y1: float = rise * sin(PI * float(i + 1) / steps)
-		var mid := Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, 0.0)
-		var frame := Transform3D(Basis(Vector3.BACK, atan2(y1 - y0, x1 - x0)), mid)
-		m.box(frame, Vector3(0, 0.0, 0), Vector3(x1 - x0 + 0.02, 0.1, 1.3), deck)
-		for side: float in [-0.62, 0.62]:
-			m.box(frame, Vector3(0, 0.24, side), Vector3(x1 - x0 + 0.02, 0.05, 0.06), rail)
-			m.box(t, Vector3(x0, y0 + 0.13, side), Vector3(0.06, 0.24, 0.06), rail.lightened(0.15))
-	for x: float in [-1.6, 1.6]:
-		m.box(t, Vector3(x, -0.3, 0), Vector3(0.3, 0.8, 1.0), Color("b8ae9a"))
+	for x: float in [-0.36, 0.36]:
+		m.box(t, Vector3(x, 0.26, 0), Vector3(0.05, 0.52, 0.05), TIMBER)
+	m.box(t, Vector3(0, 0.44, 0), Vector3(0.9, 0.28, 0.04), Color("2f6f4a"))
+	m.box(t, Vector3(0, 0.44, 0), Vector3(0.84, 0.22, 0.05), Color("f6f1e2"))
+	m.box(t, Vector3(0, 0.6, 0), Vector3(0.94, 0.03, 0.06), TIMBER)
+	m.blob(t, Vector3(-0.2, 0.07, 0.08), Vector3(0.2, 0.09, 0.12), Color("5c9b3c"), 0.0, false, 5, -0.5)
+	m.blob(t, Vector3(0.18, 0.08, 0.08), Vector3(0.16, 0.1, 0.12), Color("d8558a"), 0.0, false, 6, -0.5)
+	m.blob(t, Vector3(0.0, 0.07, 0.12), Vector3(0.12, 0.08, 0.1), Color("f2c14e"), 0.0, false, 7, -0.5)
 	return m.commit()
 
 
-## Cổng làng: the village gate on the track, ridge along the street's cross axis.
-static func _gate() -> ArrayMesh:
+## Rural letterbox: a little red box with a flag on a timber post, daisies at its foot.
+static func _letterbox() -> ArrayMesh:
 	var m := SceneryMesh.new()
 	var t := Transform3D.IDENTITY
-	var wall := Color("f1e3bf")
-	for z: float in [-1.35, 1.35]:
-		m.box(t, Vector3(0, 0.75, z), Vector3(0.36, 1.5, 0.36), wall)
-		m.box(t, Vector3(0, 1.55, z), Vector3(0.46, 0.1, 0.46), Color("8d8676"))
-		m.box(t, Vector3(0, 0.05, z), Vector3(0.44, 0.1, 0.44), Color("8d8676"))
-	m.box(t, Vector3(0, 1.38, 0), Vector3(0.3, 0.42, 2.4), wall)
-	m.box(t, Vector3(0.155, 1.38, 0), Vector3(0.02, 0.24, 1.0), Color("c8553d"))
-	m.box(t, Vector3(-0.155, 1.38, 0), Vector3(0.02, 0.24, 1.0), Color("c8553d"))
-	m.box(t, Vector3(0.166, 1.38, 0), Vector3(0.01, 0.06, 0.7), Color("e8b04a"))
-	m.gable(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3.ZERO), Vector3(0, 1.6, 0), Vector3(3.4, 0.34, 0.8), Color("b8483a"), Color("b8483a"))
-	m.box(t, Vector3(0, 1.96, 0), Vector3(0.12, 0.06, 3.3), Color("8f3a2e"))
+	m.box(t, Vector3(0, 0.17, 0), Vector3(0.05, 0.34, 0.05), TIMBER)
+	m.box(t, Vector3(0, 0.38, 0), Vector3(0.12, 0.1, 0.2), Color("c8453a"))
+	m.gable(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3.ZERO), Vector3(0, 0.43, 0), Vector3(0.22, 0.06, 0.14), Color("a8352d"), Color("c8453a"))
+	m.box(t, Vector3(0, 0.38, 0.101), Vector3(0.07, 0.02, 0.004), Color("2e2a28"))
+	m.box(t, Vector3(0.065, 0.45, -0.04), Vector3(0.01, 0.12, 0.02), Color("3f3f3f"))
+	m.box(t, Vector3(0.065, 0.5, -0.0), Vector3(0.01, 0.05, 0.07), Color("f2c14e"))
+	m.blob(t, Vector3(0.1, 0.05, 0.08), Vector3(0.12, 0.07, 0.1), Color("5c9b3c"), 0.0, false, 11, -0.5)
+	m.blob(t, Vector3(-0.08, 0.05, 0.1), Vector3(0.08, 0.06, 0.08), Color("f6f0e6"), 0.0, false, 12, -0.5)
 	return m.commit()
