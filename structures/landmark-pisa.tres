@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="Structure" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/structure.gd" id="1"]
+[ext_resource type="PackedScene" path="res://models/landmarks/pisa.tscn" id="MODEL"]
+
+[resource]
+script = ExtResource("1")
+model = ExtResource("MODEL")
+price = 11000
+kind = 4
+capacity = 0
+upkeep = 5
+income = 20
+unlock_population = 500
