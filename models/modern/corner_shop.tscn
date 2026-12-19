@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://models/modern/corner_shop.res" id="1_wnrso"]
+
+[node name="CornerShop" type="Node3D" unique_id=684402552]
+
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=1041495936]
+mesh = ExtResource("1_wnrso")

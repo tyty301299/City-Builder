@@ -1,21 +1,29 @@
 class_name ToyMesh
 extends RefCounted
-## Bakes small authored prop scenes (cars, scooters, residents) into one
+## Bakes small authored prop scenes (cars, bikes, residents) into one
 ## vertex-coloured surface, so every prop costs a single draw call.
 ## Part colours come from each part's material; `recolor` swaps colours by
-## node-name prefix and `skip` drops parts (hat variants, limbs).
+## node-name prefix and `skip` drops parts (hair and bag variants, limbs).
+## Parts named Lamp* or Tail* are lights: their vertex alpha is 0, which the shared
+## toy shader turns into a glow that follows the `city_night` global.
 
-static var _material: StandardMaterial3D
+const MATERIAL: Material = preload("res://models/modern/toy_material.tres")
+const LIGHT_PREFIXES: Array[String] = ["Lamp", "Tail"]
+
 static var _cache: Dictionary = {}
 
 
-static func material() -> StandardMaterial3D:
-	if _material == null:
-		_material = StandardMaterial3D.new()
-		_material.vertex_color_use_as_albedo = true
-		_material.vertex_color_is_srgb = true
-		_material.roughness = 0.82
-	return _material
+## The shared toy material (buildings, vehicles, people, bridges): one shader, so
+## everything in the city batches the same way and glows at night together.
+static func material() -> Material:
+	return MATERIAL
+
+
+static func is_light(part_name: String) -> bool:
+	for prefix: String in LIGHT_PREFIXES:
+		if part_name.begins_with(prefix):
+			return true
+	return false
 
 
 ## `root` bakes only that child subtree, relative to its own pivot.
@@ -53,6 +61,7 @@ static func _append(node: Node, parent: Transform3D, arrays: Dictionary, recolor
 		for prefix: String in recolor:
 			if String(node.name).begins_with(prefix):
 				color = recolor[prefix]
+		color.a = 0.0 if is_light(String(node.name)) else 1.0
 		var normal_basis: Basis = transform.basis.inverse().transposed()
 		for surface_index: int in range(visual.mesh.get_surface_count()):
 			var source: Array = visual.mesh.surface_get_arrays(surface_index)

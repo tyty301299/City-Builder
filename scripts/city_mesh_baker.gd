@@ -1,6 +1,24 @@
 class_name CityMeshBaker
 extends RefCounted
 ## Flatten all mesh parts and local transforms for GridMap's single-mesh items.
+## Kenney kit parts (roads, pavement, park tiles) keep their colormap but are warmed a
+## touch, so their lavender greys sit with the modern toy palette.
+
+## Multiplies the kit colormap: lavender greys become neutral, white lines cream.
+const KIT_TINT := Color(1.0, 0.97, 0.88)
+
+static var _tinted: Dictionary = {}
+
+
+static func kit_material(material: Material) -> Material:
+	if not material is StandardMaterial3D or (material as StandardMaterial3D).albedo_texture == null:
+		return material
+	var key: int = material.get_instance_id()
+	if not _tinted.has(key):
+		var tinted := (material as StandardMaterial3D).duplicate() as StandardMaterial3D
+		tinted.albedo_color = tinted.albedo_color * KIT_TINT
+		_tinted[key] = tinted
+	return _tinted[key]
 
 
 static func bake(scene: PackedScene) -> ArrayMesh:
@@ -25,7 +43,7 @@ static func _append(node: Node, parent_transform: Transform3D, result: ArrayMesh
 				var material: Material = visual.get_surface_override_material(surface)
 				if material == null:
 					material = visual.material_override if visual.material_override != null else visual.mesh.surface_get_material(surface)
-				tool.set_material(material)
+				tool.set_material(kit_material(material))
 				tool.commit(result)
 	for child: Node in node.get_children():
 		_append(child, transform, result)
