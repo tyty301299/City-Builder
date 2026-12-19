@@ -1,5 +1,11 @@
 # iOS Simulator QA — 0.4.10 / build 14
 
+## Kiểm tra logic trên iOS Simulator — 19/12/2026
+
+Chạy `python3 scripts/simulator_session.py --device UDID` sau khi đã build Simulator. Lệnh dùng một bản sao riêng có hậu tố `.simulatorqa.session`, thay PCK bằng bản kiểm thử và lưu dưới thư mục riêng theo PID. Kịch bản gọi logic game và tắt vòng vẽ trong thời gian mô phỏng. Không dùng kết quả này để xác nhận chạm, hiệu năng hay thời lượng chơi của người thật.
+
+Đạt 33/33 kiểm tra sau 900 giây mô phỏng, 12/12 mục tiêu, 210 dân, $13.312, 20 ô, 5 lời nhắn, 3 lần tạo lại scene để mở save. Kết quả và manifest nằm ở `build/evidence/ios-simulator/run-1797682778516959000/`. stderr có cảnh báo tạo marker khôi phục của iOS khi khởi động.
+
 ## Menu trên Apple Software Renderer — 19/12/2026
 
 Godot 4.6 debug, iPhone 17 iOS 26.5 x86_64, cửa sổ 2622 × 1206. Helper `run-simulator` truyền `CITY_BUILDER_RENDER=light` khi mở bundle QA. Trên iOS Simulator dùng renderer phần mềm, game giữ HUD ở độ phân giải cũ, đặt tỉ lệ 3D 0,5, tắt MSAA 3D và bóng mặt trời, giới hạn 30 FPS. Menu bỏ cảnh mẫu và tạm tắt 3D. Hàm `_start()` bật lại 3D khi chơi.

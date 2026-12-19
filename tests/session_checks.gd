@@ -5,12 +5,14 @@ extends RefCounted
 var _runner: Node
 var _check: Callable
 var _directory: String
+var _evidence_dir: String
 
 
-func run(runner: Node) -> void:
+func run(runner: Node, output_root: String = "res://build") -> void:
 	_runner = runner
 	_check = runner.check
-	_directory = ProjectSettings.globalize_path("res://build/test-data/session-%d" % Time.get_ticks_usec())
+	_directory = ProjectSettings.globalize_path(output_root.path_join("test-data/session-%d" % Time.get_ticks_usec()))
+	_evidence_dir = output_root.path_join("evidence/qa-stage-f")
 	var game: Node3D = await _open_game("interruptions")
 	game._action("create_sandbox")
 	var b: Node3D = game.builder
@@ -121,8 +123,8 @@ func _campaign_session() -> void:
 	_check.call(b.snapshot().structures.all(func(cell: DataStructure) -> bool: return CityDevelopment.owns(b.map, cell.position)), "the full guided session respects actual owned land")
 	_check.call(b.save_city(true) == OK and _state_from_file(b.save_path, b.structures) == _state(b), "final fifteen-minute simulation saves without transient UI or actor state")
 	var evidence: Dictionary = {"simulated_seconds": 900, "human_playtest": false, "fresh_scene_resumes": checkpoints, "stories_seen": stories, "population": b.map.population, "cash": b.map.cash, "completed_objectives": b.map.completed_objectives, "cells": b.gridmap.get_used_cells().size(), "plot_tier": b.map.plot_tier, "cars": b.life.traffic.cars.size(), "walkers": b.life.walkers.size()}
-	DirAccess.make_dir_recursive_absolute("res://build/evidence/qa-stage-f")
-	var report := FileAccess.open("res://build/evidence/qa-stage-f/simulated-session.json", FileAccess.WRITE)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_evidence_dir))
+	var report := FileAccess.open(_evidence_dir.path_join("simulated-session.json"), FileAccess.WRITE)
 	report.store_string(JSON.stringify(evidence, "\t"))
 	report.close()
 	b._dirty = false

@@ -2,7 +2,9 @@
 
 Đây là prototype phát triển từ Kenney Starter Kit, ưu tiên iOS. Chưa phải bản 1.0 đã nghiệm thu hoặc đã phát hành.
 
-**Ưu tiên iOS Simulator.** Bản QA trên iPhone 17/iOS 26.5 đã qua build, cài đặt và mở menu. Khi Simulator dùng Apple Software Renderer, helper chọn chế độ nhẹ và tắt nền 3D trong menu. [Số đo và giới hạn](SIMULATOR_QA.md) cho thấy menu vẫn chậm. Thao tác mở save qua CUA chưa thành công trên bản mới. Mốc F còn mở.
+**iPhone 11 thật.** Bản 0.4.10 build 14 đã cài và mở được. Chủ máy xác nhận thao tác chạm. Đã kiểm tra [save chính và dự phòng](MOBILE_ARTIFACTS.md) bằng cách nạp bản sao trên Mac. Mốc F còn mở, cần kiểm tra khôi phục và đo hiệu năng trên máy thật.
+
+**iOS Simulator.** Bản QA trên iPhone 17/iOS 26.5 đã qua build, cài đặt và mở menu. Khi Simulator dùng Apple Software Renderer, helper chọn chế độ nhẹ và tắt nền 3D trong menu. [Số đo và giới hạn](SIMULATOR_QA.md) cho thấy menu vẫn chậm. Phiên logic riêng đạt 33/33 kiểm tra khi tắt vẽ.
 
 ## Luồng Simulator QA tách dữ liệu — 17/12/2026
 
