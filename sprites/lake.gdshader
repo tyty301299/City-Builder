@@ -30,6 +30,8 @@ uniform vec3 zenith_color : source_color = vec3(0.70, 0.86, 0.93);
 uniform vec3 foam_color : source_color = vec3(0.93, 0.95, 0.90);
 // 0 when the player asks for reduced motion (set with the river's flow).
 uniform float flow = 1.0;
+// Rain on the water (CityDaylight, 0..1): duller water and rings where drops land.
+uniform float rain = 0.0;
 
 varying vec3 world_pos;
 
@@ -109,6 +111,15 @@ void fragment() {
 	foam *= 0.72 + 0.28 * noise(p * 7.0 + vec2(t * 0.25, -t * 0.18));
 	color = mix(color, foam_color, foam);
 
+	if (rain > 0.001) {
+		vec2 cell = floor(p * 2.0);
+		vec2 local = fract(p * 2.0) - 0.5;
+		float age = fract(t * 0.8 + hash(cell));
+		vec2 centre = vec2(hash(cell + 3.7), hash(cell + 8.1)) * 0.5 - 0.25;
+		float ring = (1.0 - smoothstep(0.0, 0.04, abs(length(local - centre) - age * 0.3))) * (1.0 - age);
+		color = mix(color, color * 0.82 + vec3(0.04, 0.05, 0.06), rain * 0.6);
+		color += vec3(0.5, 0.55, 0.6) * ring * rain * 0.3 * smoothstep(0.02, 0.12, depth);
+	}
 	ALBEDO = color;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
 	// Clear over the shallows (the wet sand shows through), opaque like the river in the body.

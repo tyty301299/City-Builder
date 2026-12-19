@@ -67,6 +67,10 @@ func _ready() -> void:
 	builder.notice.connect(hud.show_notice)
 	builder.slot_action_requested.connect(_action)
 	builder.placement_committed.connect(_on_placement_committed)
+	# Time of day and weather: purely visual (scripts/city_daylight.gd).
+	var daylight := CityDaylight.new()
+	daylight.name = "Daylight"
+	add_child(daylight)
 	_refresh()
 	_open_menu()
 	if not _flat_simulator_menu:
