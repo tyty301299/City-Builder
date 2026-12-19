@@ -22,9 +22,15 @@ const SIDEWALK: float = 0.44
 const GROUND: float = 0.065
 const SHIRTS: Array[Color] = [Color("4fa6a8"), Color("c8553d"), Color("edc76a"), Color("f0a8a0"), Color("7184a5"), Color("fffcf4"), Color("8fd3c1"), Color("2f8a57")]
 const TROUSERS: Array[Color] = [Color("27384a"), Color("1e2b24"), Color("8b6f4e"), Color("3c4f6b")]
-const HAIR: Array[Color] = [Color("1d1714"), Color("3b2a20"), Color("2a211c")]
-const SKIN: Array[Color] = [Color("dba37a"), Color("c98f63"), Color("e8b994")]
-const CAPS: Array[Color] = [Color("d64933"), Color("2f8a57"), Color("4fa6a8")]
+const HAIR: Array[Color] = [Color("1d1714"), Color("d8b46a"), Color("6b4a2b"), Color("a0522d"), Color("3b2a20"), Color("9a958f"), Color("2a211c")]
+const SKIN: Array[Color] = [Color("f1c9a5"), Color("dba37a"), Color("8d5a3b"), Color("e8b994"), Color("c98f63")]
+const CAPS: Array[Color] = [Color("d64933"), Color("2f8a57"), Color("4fa6a8"), Color("27384a")]
+const SHOES: Array[Color] = [Color("f4f4f0"), Color("3a3f45"), Color("8b6f4e")]
+const BAGS: Array[Color] = [Color("e8913a"), Color("2f4f7f"), Color("c8553d"), Color("3a3f45")]
+const JOGGER_SHIRTS: Array[Color] = [Color("d64933"), Color("4fa6a8"), Color("edc76a"), Color("8fd3c1")]
+## Everyday looks, cycled by index: casual, cap, long hair, jogger (shorts, quicker),
+## backpack, and someone walking a dog.
+const LOOKS: Array[String] = ["casual", "cap", "long_hair", "jogger", "backpack", "dog"]
 ## Seconds of quiet after a terrain edit before parked people, bubbles and coins re-seat.
 const REGROUND_DELAY: float = 0.2
 
@@ -315,7 +321,7 @@ func _spawn(index: int) -> void:
 	var legs: Array[MeshInstance3D] = []
 	for leg_name: String in ["LegLeft", "LegRight"]:
 		var leg := MeshInstance3D.new()
-		leg.mesh = ToyMesh.bake(RESIDENT, {"Leg": TROUSERS[index % TROUSERS.size()]}, PackedStringArray(), leg_name)
+		leg.mesh = ToyMesh.bake(RESIDENT, _leg_colors(index), PackedStringArray(), leg_name)
 		leg.position = Vector3(-0.026 if leg_name == "LegLeft" else 0.026, 0.1, 0.0)
 		leg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(leg)
@@ -326,26 +332,42 @@ func _spawn(index: int) -> void:
 	var direction: Vector3 = path[initial + 1] - path[initial]
 	var walker: Dictionary = {"node": node, "route": route, "path": path, "segment": initial, "position": path[initial],
 		"heading": atan2(direction.x, direction.z), "goal": atan2(direction.x, direction.z),
-		"phase": float(index), "speed": 0.42 + (index % 3) * 0.06, "left_leg": legs[0], "right_leg": legs[1]}
+		"phase": float(index), "speed": {"jogger": 0.78, "dog": 0.36}.get(look(index), 0.42 + (index % 3) * 0.06), "left_leg": legs[0], "right_leg": legs[1]}
 	_place_walker(walker)
 	walkers.append(walker)
 
 
-## Cached variants: shirt, trousers, skin, hair and an optional nón lá or cap.
-func _person_mesh(index: int, skip_parts: Array[String]) -> Mesh:
+static func look(index: int) -> String:
+	return LOOKS[index % LOOKS.size()]
+
+
+## Trousers (or shorts over bare shins for joggers) and shoes.
+static func _leg_colors(index: int) -> Dictionary:
+	var colors: Dictionary = {"Leg": TROUSERS[index % TROUSERS.size()], "LegShoe": SHOES[index % SHOES.size()]}
+	if look(index) == "jogger":
+		colors["LegShin"] = SKIN[index % SKIN.size()]
+	return colors
+
+
+## Cached variants: shirt, trousers, skin, hair, and per look a cap, long hair, a
+## backpack or a dog on a lead.
+static func _person_mesh(index: int, skip_parts: Array[String]) -> Mesh:
+	var style: String = look(index)
 	var skip := PackedStringArray(skip_parts)
-	match index % 4:
-		0, 2:
-			skip.append_array(["HatNonLa", "HatCap", "HatCapBrim"])
-		1:
-			skip.append_array(["HatCap", "HatCapBrim"])
-		3:
-			skip.append("HatNonLa")
-	if index % 3 == 1:
-		skip.append("HairBack")
-	var colors: Dictionary = {"Shirt": SHIRTS[index % SHIRTS.size()], "Hip": TROUSERS[index % TROUSERS.size()],
-		"Leg": TROUSERS[index % TROUSERS.size()], "Hair": HAIR[index % HAIR.size()], "Head": SKIN[index % SKIN.size()],
-		"HatCap": CAPS[index % CAPS.size()]}
+	if style != "cap":
+		skip.append_array(["HatCap", "HatCapBrim"])
+	if style != "long_hair":
+		skip.append("HairLong")
+		if index % 3 == 1:
+			skip.append("HairBack")
+	if style != "backpack":
+		skip.append("Bag")
+	if style != "dog":
+		skip.append("Dog")
+	var shirt: Color = JOGGER_SHIRTS[index % JOGGER_SHIRTS.size()] if style == "jogger" else SHIRTS[index % SHIRTS.size()]
+	var colors: Dictionary = {"Shirt": shirt, "Hip": TROUSERS[index % TROUSERS.size()], "Hair": HAIR[index % HAIR.size()],
+		"Head": SKIN[index % SKIN.size()], "HatCap": CAPS[index % CAPS.size()], "Bag": BAGS[index % BAGS.size()]}
+	colors.merge(_leg_colors(index))
 	return ToyMesh.bake(RESIDENT, colors, skip)
 
 

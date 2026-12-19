@@ -6,9 +6,15 @@ extends Node3D
 ## ride the road surface (terrain.surface_y, bridge decks included), pitch with the
 ## slope and ease a little uphill / roll a little faster downhill.
 
-const CAR: PackedScene = preload("res://models/city_car.tscn")
-const SCOOTER: PackedScene = preload("res://models/scooter.tscn")
-const BUS: PackedScene = preload("res://models/city_bus.tscn")
+const MODELS: Dictionary = {
+	"hatch": preload("res://models/modern/hatch.tscn"),
+	"suv": preload("res://models/modern/suv.tscn"),
+	"ute": preload("res://models/modern/ute.tscn"),
+	"van": preload("res://models/modern/van.tscn"),
+	"bus": preload("res://models/modern/bus.tscn"),
+	"bike": preload("res://models/modern/bicycle.tscn"),
+	"scooter": preload("res://models/modern/scooter.tscn"),
+}
 const MAX_CARS: int = 14
 const DIRECTIONS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
 ## Route points are stored 0.08 off the cell centre; the lane is offset from the real centre.
@@ -16,11 +22,18 @@ const ROUTE_OFFSET: float = 0.08
 const CAR_LANE: float = 0.15
 const SCOOTER_LANE: float = 0.25
 const ROAD_HEIGHT: float = 0.065
-## Xe máy outnumber cars, as in a Vietnamese town; one bus once the city is busy.
-const KINDS: Array[String] = ["car", "scooter", "scooter", "car", "scooter", "taxi", "scooter", "car", "scooter", "bus", "scooter", "car", "scooter", "scooter"]
-const PAINT: Array[Color] = [Color("c8553d"), Color("edc76a"), Color("8fd3c1"), Color("f0a8a0"), Color("fffcf4"), Color("4fa6a8"), Color("7184a5")]
+## A Western suburb's mix: mostly cars (hatchbacks, SUVs, utes), a delivery van, a
+## couple of bicycles, one bus once the city is busy and a rare scooter.
+const KINDS: Array[String] = ["hatch", "suv", "bike", "ute", "hatch", "van", "suv", "bus", "hatch", "bike", "suv", "ute", "hatch", "scooter"]
+## Kinds that count as cars; bikes and scooters keep to the kerb-side lane.
+const CARS: Array[String] = ["hatch", "suv", "ute"]
+const KERB_SIDE: Array[String] = ["bike", "scooter"]
+const LENGTHS: Dictionary = {"hatch": 0.29, "suv": 0.33, "ute": 0.35, "van": 0.37, "bus": 0.53, "bike": 0.14, "scooter": 0.16}
+const PAINT: Array[Color] = [Color("c8553d"), Color("fffcf4"), Color("7184a5"), Color("3a3f45"), Color("b9c0c7"), Color("4fa6a8"), Color("edc76a"), Color("2f4f7f"), Color("8f2f2a")]
+const VAN_PAINT: Array[Color] = [Color("e8913a"), Color("2f8a57"), Color("d64933"), Color("2f4f7f")]
+const BUS_PAINT: Array[Color] = [Color("2f8a57"), Color("2f4f7f"), Color("c8553d")]
 const SHIRTS: Array[Color] = [Color("fffcf4"), Color("f0a8a0"), Color("8fd3c1"), Color("edc76a"), Color("7184a5"), Color("c8553d")]
-const HELMETS: Array[Color] = [Color("edc76a"), Color("fffcf4"), Color("d64933"), Color("4fa6a8")]
+const HELMETS: Array[Color] = [Color("edc76a"), Color("fffcf4"), Color("d64933"), Color("4fa6a8"), Color("3a3f45")]
 ## Grade response: speed scales by 1 - grade * SLOPE_PACE, kept within the clamp below.
 const SLOPE_PACE: float = 0.45
 const SLOPE_SLOWEST: float = 0.82
@@ -85,7 +98,7 @@ func _process(delta: float) -> void:
 			if bend < 0.7:
 				factor = lerpf(0.45, 1.0, clampf(distance / 0.42, 0.0, 1.0))
 		factor = minf(factor, _clearance(car))
-		# Subtle: a scooter labours a little up a hill and rolls a little faster down it.
+		# Subtle: a vehicle labours a little up a hill and rolls a little faster down it.
 		factor *= clampf(1.0 - float(car.get("grade", 0.0)) * SLOPE_PACE, SLOPE_SLOWEST, SLOPE_FASTEST)
 		var remaining: float = step * float(car.speed) * factor
 		var hops: int = 0
@@ -197,7 +210,7 @@ func _spawn(index: int) -> bool:
 	if route.size() < 2:
 		return false
 	var kind: String = KINDS[index % KINDS.size()]
-	var lane: float = SCOOTER_LANE if kind == "scooter" else CAR_LANE
+	var lane: float = SCOOTER_LANE if KERB_SIDE.has(kind) else CAR_LANE
 	# Spread starts along the route and never drop a vehicle onto another one;
 	# a crowded network simply waits for a later population update.
 	var initial: int = (index * 2) % (route.size() - 1)
@@ -205,8 +218,8 @@ func _spawn(index: int) -> bool:
 		var segment: int = (initial + attempt) % (route.size() - 1)
 		var direction: Vector3 = route[segment + 1] - route[segment]
 		var car: Dictionary = {"route": route, "segment": segment, "position": route[segment], "heading": atan2(direction.x, direction.z),
-			"goal": atan2(direction.x, direction.z), "lane": lane, "kind": kind, "length": {"bus": 0.5, "scooter": 0.16}.get(kind, 0.31),
-			"speed": {"bus": 0.55, "scooter": 0.95 + (index % 3) * 0.08}.get(kind, 0.78 + (index % 3) * 0.08)}
+			"goal": atan2(direction.x, direction.z), "lane": lane, "kind": kind, "length": LENGTHS.get(kind, 0.31),
+			"speed": {"bus": 0.55, "van": 0.72, "bike": 0.6 + (index % 3) * 0.04, "scooter": 0.95}.get(kind, 0.78 + (index % 3) * 0.08)}
 		var spot: Vector3 = _lane_point(car)
 		if not _free_at(spot):
 			continue
@@ -229,16 +242,17 @@ func _free_at(spot: Vector3) -> bool:
 	return true
 
 
+## One baked, single-surface mesh per kind and colour (cached by ToyMesh).
 func _mesh(kind: String, index: int) -> Mesh:
+	var scene: PackedScene = MODELS.get(kind, MODELS["hatch"])
 	match kind:
-		"scooter":
-			var hat: String = "HatNonLa" if index % 4 == 2 else "HatHelmet"
-			return ToyMesh.bake(SCOOTER, {"Paint": PAINT[(index + 2) % PAINT.size()], "Shirt": SHIRTS[index % SHIRTS.size()], "HatHelmet": HELMETS[index % HELMETS.size()]}, PackedStringArray(["HatNonLa" if hat == "HatHelmet" else "HatHelmet"]))
+		"bike", "scooter":
+			return ToyMesh.bake(scene, {"Paint": PAINT[(index + 2) % PAINT.size()], "Shirt": SHIRTS[index % SHIRTS.size()], "Helmet": HELMETS[index % HELMETS.size()]})
+		"van":
+			return ToyMesh.bake(scene, {"Paint": VAN_PAINT[index % VAN_PAINT.size()]})
 		"bus":
-			return ToyMesh.bake(BUS)
-		"taxi":
-			return ToyMesh.bake(CAR, {"Paint": Color("fffcf4")})
-	return ToyMesh.bake(CAR, {"Paint": PAINT[index % PAINT.size()]}, PackedStringArray(["TaxiSign"]))
+			return ToyMesh.bake(scene, {"Paint": BUS_PAINT[index % BUS_PAINT.size()]})
+	return ToyMesh.bake(scene, {"Paint": PAINT[(index * 3 + kind.length()) % PAINT.size()]})
 
 
 func _clear() -> void:
