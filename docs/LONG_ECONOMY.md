@@ -1,8 +1,23 @@
 # Kinh tế Chiến dịch sau hai giờ mô phỏng
 
-Godot 4.6 stable, game 0.4.10, ngày 19/12/2026. Câu hỏi chính là vốn có cạn khi mất dịch vụ hay tích lũy quá nhanh nếu ngừng đầu tư. Sáu kịch bản tự động qua 76 kiểm tra, bao gồm các kiểm tra đầu tư gốc. Chưa có người chơi tham gia. Thời gian dưới đây là thời gian mô phỏng từ điểm phân nhánh.
+Godot 4.6 stable, ngày 19/12/2026. Câu hỏi chính là vốn có cạn khi mất dịch vụ hay tích lũy quá nhanh nếu ngừng đầu tư. Sáu kịch bản tự động qua 80 kiểm tra sau điều chỉnh, bao gồm các kiểm tra đầu tư gốc. Chưa có người chơi tham gia. Thời gian dưới đây là thời gian mô phỏng từ điểm phân nhánh.
 
-## Kết quả
+## Kết quả sau điều chỉnh
+
+Giữ thuế $0,50/người cho 100 dân đầu. Phần vượt 100 dân đóng $0,25/người mỗi 10 giây trước khi nhân hệ số hài lòng. Doanh thu thương mại và giá xây, bán không đổi. Nếu thành phố Chiến dịch từng đạt 200 dân, nay còn 0 người và thiếu điện hoặc nước, chi vận hành chỉ trừ phần tiền vượt giá trạm đang thiếu. Trạm nước giá $600, điện $800, thiếu cả hai cần $1.400. Không cấp thêm tiền nếu số dư đã thấp hơn mức này. Người chơi vẫn tự quyết định chi tiêu và có thể tiêu hết dự phòng.
+
+| Tuyến và hành động ở phút 15 | Tiền phút 15 | Tiền phút 60 | Tiền phút 120 | Lãi cuối mỗi 10 giây |
+|---|---:|---:|---:|---:|
+| Nâng cấp, giữ nguyên | $14.451 | $29.031 | $48.471 | +$54 |
+| Mở đất, giữ nguyên | $12.076 | $24.226 | $40.426 | +$45 |
+| Nâng cấp, sửa sau 60 giây | $14.451 | $28.174 | $47.614 | +$54 |
+| Mở đất, sửa sau 60 giây | $12.076 | $23.477 | $39.677 | +$45 |
+| Nâng cấp, mất nước kéo dài | $14.451 | $8.271 | $600 | $0 |
+| Mở đất, mất nước kéo dài | $12.076 | $4.816 | $600 | $0 |
+
+Hai tuyến đủ dịch vụ giảm tích lũy lần lượt 26,2% và 29,1% sau hai giờ. Từ phút 15, tuyến nâng cấp thu $54.180, chi $20.160, tuyến mở đất thu $51.030, chi $22.680. Phục hồi sớm vẫn cần 46 và 14 giây sau xây lại. Khi bỏ mặc, khoản chi được miễn là $969 và $5.864. Cả hai tuyến còn đúng $600 sau hai giờ. Đã lưu và mở lại từng tuyến, mua trạm nước bằng toàn bộ số dư, rồi chạy thêm 120 giây để xác nhận đủ 200 dân và ngân sách dương. Cần thử riêng khi thiếu cả hai trạm, thiếu đường hoặc người chơi chi hết tiền dự phòng.
+
+## Kết quả trước điều chỉnh
 
 | Tuyến và hành động ở phút 15 | Tiền phút 15 trước hành động | Tiền phút 60 | Tiền phút 120 | Dân thấp nhất từ phút 15 | Dân cuối | Lãi cuối mỗi 10 giây |
 |---|---:|---:|---:|---:|---:|---:|
@@ -33,4 +48,4 @@ Chạy từ thư mục gốc sau khi import Godot 4.6. Chạy riêng với bộ 
 build/toolchain/Godot.app/Contents/MacOS/Godot --headless --path . --log-file build/reports/long-economy.log --quit-after 2000 res://tests/long_economy.tscn
 ```
 
-Kiểm tra mã thoát 0, dòng `LONG ECONOMY: 76 passed, 0 failed` và không có lỗi script. Kết quả tại `build/evidence/long-economy/results.json`, 900 giây đầu tại `build/evidence/investment-qa/comparison.json`. Mốc −1 trong JSON nghĩa là sự kiện chưa xảy ra trong kỳ đo.
+Kiểm tra mã thoát 0, dòng `LONG ECONOMY: 80 passed, 0 failed` và không có lỗi script. Kết quả tại `build/evidence/long-economy/results.json`, 900 giây đầu tại `build/evidence/investment-qa/comparison.json`. Mốc −1 trong JSON nghĩa là sự kiện chưa xảy ra trong kỳ đo.

@@ -78,7 +78,7 @@ func _extend(route: String, policy: String) -> Dictionary:
 			var revenue: int = b.economy.revenue(b.map.population)
 			income += revenue
 			upkeep += b.economy.upkeep
-			waived += maxi(0, b.economy.upkeep - before_cash - revenue)
+			waived += maxi(0, b.economy.upkeep - before_cash - revenue + b.economy.recovery_reserve(b.map))
 		min_cash = mini(min_cash, b.map.cash)
 		min_pop = mini(min_pop, b.map.population)
 		if b.map.cash == 0 and broke_at == -1:
@@ -87,11 +87,12 @@ func _extend(route: String, policy: String) -> Dictionary:
 			recovered_at = second
 		if second == 3600:
 			hourly_cash = b.map.cash
-	var net: int = b.economy.revenue(b.map.population) - b.economy.upkeep
+	var net: int = b.economy.revenue(b.map.population) - b.economy.operating_cost(b.map)
 	check(investment._transactions_valid and b.map.cash == start_cash + investment._refunds - investment._spent + income - upkeep + waived, slot + " reconciles ledger with no repeated reward")
 	if policy == "neglect":
-		check(b.map.population == 0 and net < 0 and b.map.cash < start_cash, slot + " loses residents and consumes reserves")
-		check((broke_at > 0) == (start_cash + investment._refunds <= upkeep - income), slot + " reaches zero exactly when the ledger exhausts reserves")
+		var price: int = b.structures[investment._index(b, "service-water")].price
+		check(b.map.population == 0 and net == 0 and b.map.cash == price, slot + " limits operating charges to leave only the missing station price")
+		check(broke_at == -1 and waived > 0, slot + " avoids bankruptcy without crediting cash")
 	else:
 		check(broke_at == -1 and b.map.population == 200 and net > 0 and (policy == "keep" or recovered_at > 0), slot + " sustains or recovers")
 	var final := investment._encoded(b)
@@ -109,6 +110,13 @@ func _extend(route: String, policy: String) -> Dictionary:
 	game._action("open_campaign")
 	game.builder._advance_progress(false)
 	check(investment._encoded(game.builder) == final and not game._story_open, slot + " reload preserves progress without duplicate reward")
+	if policy == "neglect":
+		b = game.builder
+		investment._place(game, "service-water", WATER)
+		check(b.map.cash == 0 and b.economy.recovery_reserve(b.map) == 0 and investment._transactions_valid, slot + " spends the reserve on real construction")
+		for i in 120:
+			b.economy.step(b.map)
+		check(b.map.population == 200 and b.map.cash > 0, slot + " recovers residents and operating cash after rebuilding")
 	game.queue_free()
 	await get_tree().process_frame
 	return result

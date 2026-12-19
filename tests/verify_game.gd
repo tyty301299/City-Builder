@@ -96,6 +96,7 @@ func _ready() -> void:
 	blocker.close()
 	check(SaveStore.write(blocked_path.path_join("city.json"), builder.snapshot(), builder.structures) != OK, "write failure is reported")
 	_medals(builder.structures)
+	_recovery_budget(builder.structures)
 	await _scenario_flow(game)
 	await _build_tools(game)
 	builder.load_sample()
@@ -843,6 +844,35 @@ func check(condition: bool, description: String) -> void:
 	else:
 		failed += 1
 		push_error("FAIL: " + description)
+
+
+func _recovery_budget(catalog: Array[Structure]) -> void:
+	var state := DataMap.new()
+	var economy := CityEconomy.new()
+	economy.rebuild(state, catalog)
+	economy.upkeep = 40
+	state.peak_population = 199
+	check(economy.recovery_reserve(state) == 0, "small towns retain normal operating charges")
+	state.peak_population = 200
+	state.cash = 1410
+	check(economy.recovery_reserve(state) == 1400 and economy.operating_cost(state) == 10, "both missing utilities protect both station prices")
+	state.cycle_seconds = 9
+	economy.step(state)
+	check(state.cash == 1400, "settlement debits only the available surplus")
+	state.cash = 100
+	state.cycle_seconds = 9
+	economy.step(state)
+	check(state.cash == 100 and economy.recovery_reserve(state) == 100, "a depleted reserve grants no money")
+	state.cash = 2000
+	economy.water = 200
+	check(economy.recovery_reserve(state) == 800, "water alone leaves only the electricity reserve")
+	state.population = 1
+	check(economy.recovery_reserve(state) == 0, "operating charges resume with residents")
+	state.population = 0
+	state.play_mode = "sandbox"
+	check(economy.recovery_reserve(state) == 0, "creative cities never participate in relief")
+	economy.happiness = 100
+	check(economy.revenue(100) == 50 and economy.revenue(200) == 75, "only housing income above 100 residents is discounted")
 
 
 func _medals(catalog: Array[Structure]) -> void:

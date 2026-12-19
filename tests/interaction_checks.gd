@@ -23,10 +23,35 @@ func run(runner: Node) -> void:
 	_ios_foreground(game)
 	_load_resume(game)
 	_full_plot(game)
+	_periodic_saves(b)
 	b._dirty = false
 	b._save_debounce.stop()
 	game.queue_free()
 	await runner.get_tree().process_frame
+
+
+func _periodic_saves(b: Node3D) -> void:
+	var path: String = b.save_path
+	b.map.cycle_seconds = 2
+	b._dirty = true
+	b._periodic_save()
+	_check.call(b._writer != null and not b._dirty, "periodic save starts off the main thread")
+	b.map.cycle_seconds = 3
+	b._dirty = true
+	b._finish_write()
+	var first := SaveStore.read_file(path, b.structures, "sandbox")
+	_check.call(first != null and first.cycle_seconds == 2 and first.structures.size() == 1024 and b._dirty, "pending checkpoint is immutable and preserves newer edits")
+	b._periodic_save()
+	_check.call(b.load_city() and b.map.cycle_seconds == 3 and b._writer == null, "load joins the pending writer before reading the slot")
+	var backup := SaveStore.read_file(path + ".bak", b.structures, "sandbox")
+	_check.call(backup != null and backup.cycle_seconds == 2, "periodic saves retain the last valid backup")
+	b.save_path = path.path_join("impossible.json")
+	b._periodic_save(true)
+	b._finish_write()
+	_check.call(b._dirty, "failed checkpoint leaves unsaved state dirty")
+	b.save_path = path
+	b._periodic_save()
+	_check.call(b.switch_city("showcase", path.get_base_dir().path_join("city-showcase-v1.json"), true) and b._writer == null, "switch waits for pending retry before reusing the builder")
 
 
 func _confirmation(game: Node3D, runner: Node) -> void:

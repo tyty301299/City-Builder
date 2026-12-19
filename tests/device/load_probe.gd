@@ -16,6 +16,7 @@ var last_save := 0
 var active := false
 var resume_marker := ""
 var initial_cells := []
+var before_draw := 0
 
 
 func _ready() -> void:
@@ -66,6 +67,8 @@ func _start() -> void:
 		"cells": b.gridmap.get_used_cells().size(), "pid": OS.get_process_id()})
 	if mode == "load":
 		DisplayServer.screen_set_keep_on(true)
+		b.checkpoint_finished.connect(_checkpoint)
+		RenderingServer.frame_pre_draw.connect(_pre_draw)
 		RenderingServer.frame_post_draw.connect(_draw)
 		set_process(true)
 	elif mode == "interrupt":
@@ -121,7 +124,15 @@ func _process(_delta: float) -> void:
 	game.view.set_zoom(lerpf(26.0, zoom_out, 0.5 + 0.5 * cos(t * PI / 15.0)))
 	if elapsed - last_save >= 60000000:
 		last_save = elapsed
-		_record("save", {"ok": b.save_city(true) == OK})
+		b._periodic_save(true)
+
+
+func _checkpoint(error: int, dispatch_us: int, total_us: int) -> void:
+	_record("save", {"ok": error == OK, "dispatch_us": dispatch_us, "total_us": total_us})
+
+
+func _pre_draw() -> void:
+	before_draw = Time.get_ticks_usec()
 
 
 func _check_foreground() -> void:
@@ -151,6 +162,9 @@ func _draw() -> void:
 		_record("return", {"source": "UIKit"})
 	var now := Time.get_ticks_usec()
 	if last > 0:
+		if now - last > 50000:
+			_record("stall", {"gap_us": now - last, "before_draw_us": before_draw - last,
+				"draw_us": now - before_draw, "saving": b._writer != null})
 		frames.append(now - last)
 		elapsed += now - last
 	last = now
@@ -160,6 +174,7 @@ func _draw() -> void:
 		finished = true
 		set_process(false)
 		RenderingServer.frame_post_draw.disconnect(_draw)
+		RenderingServer.frame_pre_draw.disconnect(_pre_draw)
 		var saved: bool = b.save_city(true) == OK
 		var stored := SaveStore.read_file(b.save_path, b.structures, "sandbox")
 		_record("done", {"saved": saved, "matches": stored != null and _state() == get_parent()._state(stored, b)})

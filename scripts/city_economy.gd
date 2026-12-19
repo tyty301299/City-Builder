@@ -10,6 +10,8 @@ const POWER: int = 5
 const WATER: int = 6
 const SERVICE_GRACE_SECONDS: int = 20
 const PARK_RADIUS: int = 3
+const FULL_TAX_RESIDENTS := 100
+const RECOVERY_PEAK := 200
 
 var roads: int = 0
 var connected_houses: int = 0
@@ -27,9 +29,14 @@ var community_squares: int = 0
 var connected_home_cells: Array[Vector2i] = []
 var park_served_cells: Array[Vector2i] = []
 var _park_coverage: float = 0.0
+var _station_prices: Dictionary = {}
 
 
 func rebuild(map: DataMap, catalog: Array[Structure]) -> void:
+	_station_prices.clear()
+	for item: Structure in catalog:
+		if item.kind in [POWER, WATER]:
+			_station_prices[item.kind] = mini(item.price, _station_prices.get(item.kind, item.price))
 	roads = 0
 	connected_houses = 0
 	housing_capacity = 0
@@ -112,13 +119,29 @@ func step(map: DataMap) -> bool:
 	if map.cycle_seconds >= 10:
 		map.cycle_seconds = 0
 		if not map.is_creative():
-			map.cash = clampi(map.cash + revenue(map.population) - upkeep, 0, 2000000000)
+			map.cash = clampi(map.cash + revenue(map.population) - operating_cost(map), 0, 2000000000)
 		return true
 	return false
 
 
 func revenue(population: int) -> int:
-	return int(population * 0.5 * happiness / 100.0) + commercial_revenue(population)
+	var taxable := mini(population, FULL_TAX_RESIDENTS) * 0.5 + maxi(0, population - FULL_TAX_RESIDENTS) * 0.25
+	return int(taxable * happiness / 100.0) + commercial_revenue(population)
+
+
+func recovery_reserve(map: DataMap) -> int:
+	if map.is_creative() or map.population > 0 or map.peak_population < RECOVERY_PEAK:
+		return 0
+	var needed: int = _station_prices.get(POWER, 0) if power == 0 else 0
+	if water == 0:
+		needed += int(_station_prices.get(WATER, 0))
+	return mini(map.cash, needed)
+
+
+func operating_cost(map: DataMap) -> int:
+	# Limit the debit only, never mint currency or modify construction/refund prices.
+	var reserve := recovery_reserve(map)
+	return mini(upkeep, map.cash - reserve) if reserve > 0 else upkeep
 
 
 func commercial_revenue(population: int) -> int:

@@ -5,6 +5,7 @@ signal selection_changed
 signal notice(message: String)
 signal slot_action_requested(action: String)
 signal placement_committed(cell: Vector2i, item: int)
+signal checkpoint_finished(error: int, dispatch_us: int, total_us: int)
 
 enum Mode { VIEW, BUILD, DEMOLISH, ROAD, MOVE, UPGRADE, EXPAND }
 
@@ -28,6 +29,10 @@ var _offline_sources: Dictionary = {}
 var _dirty: bool = false
 var _elapsed: float = 0.0
 var _save_debounce: Timer
+var _writer: Thread
+var _write_started: int
+var _dispatch_us: int
+var _save_cells: Array[DataStructure] = []
 var feedback: CityFeedback
 var life: CityLife
 var road_cells: Array[Vector2i] = []
@@ -62,7 +67,7 @@ func _ready() -> void:
 	_update_preview()
 	var timer := Timer.new()
 	timer.wait_time = 20.0
-	timer.timeout.connect(_autosave)
+	timer.timeout.connect(_periodic_save)
 	add_child(timer)
 	timer.start()
 	_save_debounce = Timer.new()
@@ -79,6 +84,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _writer != null and not _writer.is_alive():
+		_finish_write()
 	if not simulation_enabled:
 		return
 	_elapsed += minf(delta, 1.0)
@@ -501,6 +508,7 @@ func snapshot() -> DataMap:
 
 
 func save_city(quiet: bool = false) -> Error:
+	_finish_write()
 	if map.play_mode != active_slot or not CitySlots.MODES.has(active_slot):
 		notice.emit("Chưa lưu: chế độ thành phố không khớp bản lưu đang mở.")
 		return ERR_INVALID_DATA
@@ -516,6 +524,7 @@ func save_city(quiet: bool = false) -> Error:
 
 
 func load_city() -> bool:
+	_finish_write()
 	var loaded: DataMap = SaveStore.read_file(save_path, structures, active_slot)
 	var recovered: bool = false
 	if loaded == null:
@@ -530,6 +539,7 @@ func load_city() -> bool:
 
 
 func switch_city(play_mode: String, target_path: String, create_new: bool = false) -> bool:
+	_finish_write()
 	if not CitySlots.MODES.has(play_mode) or target_path.is_empty():
 		return false
 	if play_mode != active_slot and ProjectSettings.globalize_path(target_path).simplify_path() == ProjectSettings.globalize_path(save_path).simplify_path():
@@ -603,6 +613,7 @@ func new_city() -> void:
 
 
 func _apply_map(loaded: DataMap) -> void:
+	_finish_write()
 	gridmap.clear()
 	map = loaded
 	for cell: DataStructure in loaded.structures:
@@ -661,8 +672,50 @@ func _get_mesh(scene: PackedScene) -> Mesh:
 
 
 func _autosave() -> void:
+	_finish_write()
 	if _dirty:
 		save_city(true)
+
+
+func _periodic_save(force: bool = false) -> void:
+	if not force and (not _dirty or (_writer != null and _writer.is_alive())):
+		return
+	_finish_write()
+	_write_started = Time.get_ticks_usec()
+	if map.play_mode != active_slot or not CitySlots.MODES.has(active_slot):
+		checkpoint_finished.emit(ERR_INVALID_DATA, 0, 0)
+		return
+	# Edits replace the immutable cell snapshot in _rebuild_economy. Only
+	# progress changes between edits. The worker never touches the scene tree.
+	var state := DataMap.new()
+	map.copy_progress_to(state)
+	state.structures = _save_cells
+	_writer = Thread.new()
+	var error := _writer.start(SaveStore.write.bind(save_path, state, structures))
+	if error != OK:
+		_writer = null
+		var result := save_city(true)
+		var duration := Time.get_ticks_usec() - _write_started
+		checkpoint_finished.emit(result, duration, duration)
+		return
+	_dispatch_us = Time.get_ticks_usec() - _write_started
+	# A later edit sets this again. A successful older save must not clear it.
+	_dirty = false
+
+
+func _finish_write() -> void:
+	if _writer == null:
+		return
+	var error: int = _writer.wait_to_finish()
+	_writer = null
+	if error != OK:
+		_dirty = true
+		notice.emit("Chưa lưu được thành phố. Hãy thử lại.")
+	checkpoint_finished.emit(error, _dispatch_us, Time.get_ticks_usec() - _write_started)
+
+
+func _exit_tree() -> void:
+	_finish_write()
 
 
 func _mark_dirty() -> void:
@@ -675,6 +728,7 @@ func _mark_dirty() -> void:
 
 func _rebuild_economy() -> void:
 	var state: DataMap = snapshot()
+	_save_cells = state.structures
 	economy.rebuild(state, structures)
 	_offline_sources.clear()
 	for entry: DataStructure in state.structures:

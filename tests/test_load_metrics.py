@@ -14,6 +14,16 @@ def batch(seconds, start=100):
 
 
 class LoadMetricsTests(unittest.TestCase):
+    def test_checkpoint_dispatch_and_stall_are_separate(self):
+        events = [dict(event="open"), batch(60),
+                  dict(event="save", ok=True, dispatch_us=320, total_us=90000),
+                  dict(event="stall", gap_us=60000, saving=False)]
+        result = metrics.analyze(events, [])
+        self.assertEqual(result["checkpoint_timing"]["dispatch_max_ms"], .32)
+        self.assertEqual(result["checkpoint_timing"]["completion_max_ms"], 90)
+        self.assertEqual(result["stalls_logged"], 1)
+        self.assertEqual(result["stalls_with_writer"], 0)
+
     def test_requires_end_marker_and_excludes_samples_outside_session(self):
         events = [dict(event="open"), batch(1200)]
         samples = [dict(unix_seconds=t, footprint_bytes=str(t * 1048576), thermal_state="1")

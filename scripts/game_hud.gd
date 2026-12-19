@@ -263,7 +263,8 @@ func update_metrics(map: DataMap, economy: CityEconomy) -> void:
 	_land.text = "Đất\n%d×%d" % [plot_size, plot_size]
 	_population.text = "%s / %s" % [_number(map.population), _number(economy.housing_capacity)]
 	_happiness.text = "%d%%" % economy.happiness
-	var net: int = economy.revenue(map.population) - economy.upkeep
+	var cost := economy.operating_cost(map)
+	var net: int = economy.revenue(map.population) - cost
 	_income.text = ("+$" if net >= 0 else "−$") + _number(absi(net))
 	if map.is_creative():
 		_income.text = "$0"
@@ -279,7 +280,10 @@ func update_metrics(map: DataMap, economy: CityEconomy) -> void:
 	_mission_progress.value = float(guidance.progress)
 	_mission_progress.visible = not map.is_creative()
 	_mission_button.tooltip_text = "Xem nhu cầu dịch vụ" if map.is_creative() else "Xem gợi ý xây cho mục tiêu"
-	_budget_status.text = "Thu $%d · Chi $%d · Kỳ sau %ds" % [economy.revenue(map.population), economy.upkeep, 10 - map.cycle_seconds]
+	_budget_status.text = "Thu $%d · Chi $%d · Kỳ sau %ds" % [economy.revenue(map.population), cost, 10 - map.cycle_seconds]
+	var reserve := economy.recovery_reserve(map)
+	if reserve > 0:
+		_budget_status.text = "Chi $%d · Giữ $%d để khôi phục dịch vụ" % [cost, reserve]
 	if map.is_creative():
 		_budget_status.text = "Xây và dỡ bỏ miễn phí · Mở toàn bộ công trình"
 	_demolish.text = "Dỡ bỏ" if map.is_creative() else "Bán"

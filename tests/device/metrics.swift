@@ -7,7 +7,7 @@ public func cityBeginMetrics() {
     DispatchQueue.main.async {
         let mode = ProcessInfo.processInfo.environment["CITY_QA_SESSION"] ?? ""
         let stress = ["load", "interrupt", "reload"].contains(mode)
-        if mode == "interrupt" {
+        if mode == "interrupt" || mode == "load" {
             let life = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                 .appendingPathComponent("qa-native.csv")
             try? "unix,event,protectedData,idleDisabled\n".write(to: life, atomically: true, encoding: .utf8)
@@ -20,7 +20,7 @@ public func cityBeginMetrics() {
             ]
             for event in events {
                 _ = NotificationCenter.default.addObserver(forName: event, object: nil, queue: .main) { note in
-                    if note.name == UIApplication.didBecomeActiveNotification {
+                    if mode == "interrupt" && note.name == UIApplication.didBecomeActiveNotification {
                         app.isIdleTimerDisabled = false
                     }
                     guard let log = try? FileHandle(forWritingTo: life) else { return }

@@ -2,7 +2,25 @@
 
 Bản đo Debug 0.4.10 build 14 trên iPhone 11, iOS 27.2.1, Godot 4.6. Chạy Sandbox ở thư mục riêng `Documents/qa-load-city`. Bản đồ 32 × 32 kín 1.024 ô, 390 nhà và 280 ô đường kết nối, 200 cư dân mô phỏng, 12 người đi bộ và 6 xe hiển thị. Camera liên tục di chuyển và zoom từ 26 đến 117,64. Đây là tải tự động, không đánh giá trải nghiệm người chơi mới.
 
-## Lượt liên tục 20 phút
+## Đo lại sau khi bổ sung xe, cư dân và tự lưu nền
+
+[Bảng theo phút](iphone11-async.csv) của lượt PID 1309, 1.200,013 giây liên tục. Dùng cùng bản đồ, chu kỳ di chuyển và zoom, số dân, xe và người đi bộ ở trên. Đo tín hiệu `frame_post_draw` trong bản Debug trên iPhone thật. Đây là so sánh hai bản game, có nhiều thay đổi đồng thời.
+
+| Chỉ số | Trước | Sau |
+|---|---:|---:|
+| Lần vẽ mỗi giây | 59,58 | 60,00 |
+| Khoảng vẽ vượt 33,33 ms | 109 / 71.500 | 1 / 72.000 |
+| Khoảng vẽ vượt 80 ms | 79 | 0 |
+| p99 (ms) | 19,98 | 19,35 |
+| Dài nhất (ms) | 1.116,31 | 34,37 |
+| Đỉnh bộ nhớ lấy mẫu (MiB) | 301,52 | 299,53 |
+| Mẫu nhiệt nominal | 600/600 | 600/600 |
+
+Trung vị bộ nhớ tăng từ 272,50 MiB ở phút đầu lên 298,16 MiB ở phút cuối. Không đủ kết luận về rò rỉ. Trong giây 735–745, 600 khoảng vẽ dài nhất 21,03 ms. Chưa tái hiện khoảng ngừng 1,12 giây, chưa xác định nguyên nhân cũ. Không có khoảng nào kích hoạt ghi chi tiết trên 50 ms. Bản đo mới ghi thời gian trước và sau `frame_pre_draw` cùng trạng thái luồng ghi để phân tích nếu lỗi tái diễn.
+
+79 lần lưu nền thành công trước bản ghi `done`, gồm lưu định kỳ và lượt ghi thêm mỗi phút. Chi phí giao việc trung vị 0,224 ms, cao nhất 0,407 ms. Thời gian đến lúc nhận kết quả cao nhất 99,115 ms. Ghi thủ công, khi đổi ô và đọc lại vẫn đợi luồng ghi trước đó hoàn tất. Lượt lưu đồng bộ cuối bài đo nằm ngoài thống kê tốc độ vẽ và đọc lại khớp. PID 1326 mở lại đúng 1.024 ô, 200 dân. Save Chiến dịch của chủ máy khớp từng byte. Dữ liệu cục bộ lượt đầu được giữ trong `build/evidence/iphone11-before-async`.
+
+## Lượt liên tục 20 phút trước thay đổi
 
 Xem [số đo từng phút](iphone11-load.csv). Lượt này thực hiện trước thay đổi xử lý quay lại ứng dụng bên dưới.
 

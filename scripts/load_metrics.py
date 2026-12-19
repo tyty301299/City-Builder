@@ -47,7 +47,10 @@ def analyze(events, samples):
     start = batches[0]["unix"] - batches[0]["us"] / 1e6
     end = batches[-1]["unix"]
     times = [r for r in samples if start <= float(r["unix_seconds"]) <= end]
-    saves = [r["ok"] for r in run if r["event"] == "save"]
+    checkpoints = [r for r in run if r["event"] == "save"]
+    saves = [r["ok"] for r in checkpoints]
+    timings = [r for r in checkpoints if "dispatch_us" in r and "total_us" in r]
+    stalls = [r for r in run if r["event"] == "stall"]
     # A suspended main loop may receive no Godot focus callback. Reject the run
     # when both the render and 2-second sampling clocks have a prolonged gap.
     sample_times = [start] + [float(r["unix_seconds"]) for r in times] + [end]
@@ -62,6 +65,17 @@ def analyze(events, samples):
                                r["walkers"] == 12 and r["population"] == 200 for r in batches),
         "zoom_range": [min(r["zoom"] for r in batches), max(r["zoom"] for r in batches)],
         "saves_ok": sum(saves), "saves_failed": saves.count(False),
+        "checkpoint_timing": {
+            "count": len(timings),
+            "dispatch_median_ms": median(r["dispatch_us"] for r in timings) / 1000 if timings else None,
+            "dispatch_max_ms": max(r["dispatch_us"] for r in timings) / 1000 if timings else None,
+            "completion_max_ms": max(r["total_us"] for r in timings) / 1000 if timings else None,
+        },
+        "over_80_ms": sum(t > 80_000 for t in intervals),
+        "over_1_second": sum(t > 1_000_000 for t in intervals),
+        "stalls_logged": len(stalls),
+        "stalls_with_writer": sum(r["saving"] for r in stalls),
+        "worst_stall": max(stalls, key=lambda r: r["gap_us"], default=None),
         "final_save_matches": run[-1]["matches"] and run[-1]["saved"] if complete else None,
         "overall": window(intervals, times),
         "minutes": [],

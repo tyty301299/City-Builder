@@ -2,7 +2,13 @@
 
 Đây là prototype phát triển từ Kenney Starter Kit, ưu tiên iOS. Chưa phải bản 1.0 đã nghiệm thu hoặc đã phát hành.
 
-**iPhone 11 thật.** [Thử tải 20 phút trên 1.024 ô](IPHONE11_LOAD.md) đạt trung bình 59,58 lần vẽ/giây, còn một lần khựng 1,12 giây cần điều tra. Đã sửa lỗi giữ preview khi chuyển ứng dụng và khóa máy, kiểm tra lại trên iPhone và mở lại Sandbox. [Kiểm tra cảm ứng và chiến dịch](MOBILE_ARTIFACTS.md) đã đạt 12/12. Mốc F còn mở cho kiểm tra Android, người chơi mới và hoàn thiện bản phân phối.
+**iPhone 11 thật.** [Đo lại 20 phút trên 1.024 ô](IPHONE11_LOAD.md) sau khi cập nhật xe, cư dân và ghi nền đạt trung bình 60 lần vẽ/giây. Chỉ 1/72.000 khoảng vượt 33,33 ms. Chưa tái hiện lần khựng 1,12 giây. [Kiểm tra cảm ứng và chiến dịch](MOBILE_ARTIFACTS.md) đã đạt 12/12. Mốc F còn mở cho kiểm tra Android, người chơi mới và hoàn thiện bản phân phối.
+
+## Tự lưu và kinh tế sau điều chỉnh
+
+- 811 kiểm tra Godot, 33 kiểm tra Python trên máy phát triển. Đã thử đổi ô, ghi lỗi, đọc lại và giữ thay đổi mới khi luồng ghi định kỳ đang chạy.
+- [Kinh tế hai giờ](LONG_ECONOMY.md) qua 80 kiểm tra. Điều chỉnh thuế phần dân số vượt 100 và hạn chế chi vận hành khi thành phố từng đạt 200 dân bị mất hết dân do thiếu dịch vụ. Hai tuyến bỏ mặc mất nước giữ đủ tiền xây trạm và phục hồi sau khi mở lại.
+- [Tuyến 800 dân](MEDAL_RUN.md) đạt 3 huy chương và 95% hài lòng trong 330 giây mô phỏng. Chưa đo thời gian người mới chơi.
 
 **iOS Simulator.** Bản QA trên iPhone 17/iOS 26.5 đã qua build, cài đặt và mở menu. Khi Simulator dùng Apple Software Renderer, helper chọn chế độ nhẹ và tắt nền 3D trong menu. [Số đo và giới hạn](SIMULATOR_QA.md) cho thấy menu vẫn chậm. Phiên logic riêng đạt 33/33 kiểm tra khi tắt vẽ.
 
