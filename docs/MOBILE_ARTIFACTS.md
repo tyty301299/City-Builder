@@ -42,7 +42,15 @@ Chạy hai lần với biến môi trường iOS `CITY_QA_SESSION` lần lượt
 
 Kịch bản gọi hàm xử lý hai ngón trong 30.003 ms. Lấy các lô đến lần flush cuối chuyển động (1.795 khoảng, 15 mẫu bộ nhớ), có 1 khoảng dài 38,14 ms vượt 33,33 ms. Toàn phiên lấy 24 mẫu bộ nhớ. Đây là cảnh 5 đường, 2 nhà, không có cư dân. Chưa đánh giá tải lớn, nhiệt kéo dài, độ trễ đầu vào phần cứng hoặc FPS hiển thị thực. Bằng chứng cục bộ ở `build/evidence/iphone11-baseline`, `iphone11-motion` và `iphone11-qa-*.json` trong cùng thư mục cha.
 
+### Cảm ứng tự động trên iPhone 11
+
+Ngày 19/12/2026, 12/12 kiểm tra đạt. Kéo và zoom không phát sinh chạm nhầm, độ lệch tâm zoom khoảng 0,0013 pixel trong tọa độ viewport. Hai lần chạm nhanh cùng chỉ số đều được nhận. Hủy đường giữ nguyên trạng thái. Xác nhận thêm ba đoạn đường hết $75, hoàn thành `c1_homes` thưởng $200. Từ 7 ô và $9.613 thành 10 ô và $9.738. Mở lại từ PID 1038 sang 1043 khớp trạng thái đã lưu. Save gốc giống từng byte sau khi quay về menu. Báo cáo cục bộ trong `build/evidence/iphone11-qa-touch.json` và `build/evidence/iphone11-qa-touch-reopen.json`.
+
 ### Dựng và đọc báo cáo
+
+Để thử từ sự kiện cảm ứng, chạy bản đo với biến môi trường `CITY_QA_SESSION=touch`. Kịch bản cần save Chiến dịch có thể mở ngay, đủ tiền xây đường và ba ô đất trống (0, -1) đến (0, -3). Mỗi lần chạy sẽ làm mới bản sao trong `Documents/qa-touch`. Không dùng thư mục đó để chơi tiếp. Đọc `qa-touch.json` và yêu cầu đủ 12 mục trong `checks`, tất cả đều đúng. Chạy lại với `CITY_QA_SESSION=touch-reopen` để kiểm tra bản sao đã xây qua lần mở mới. Đối chiếu PID, tiền, số ô, `matches` và `saved` trong `qa-touch-reopen.json`. Cuối cùng mở ứng dụng không truyền biến.
+
+Kịch bản tạm dừng bước mô phỏng kinh tế để tách phí xây và thưởng nhiệm vụ khỏi thu chi định kỳ. Sự kiện `InputEventScreenTouch` và `InputEventScreenDrag` được đưa qua `Input.parse_input_event` để thử cả HUD và bản đồ. Cách này không đo độ trễ từ cảm biến đến màn hình.
 
 Từ bản xuất iOS Debug khớp source, chạy `python3 scripts/prepare_device_probe.py`. Mở project trong thư mục riêng mà lệnh in ra, ký bằng thông tin dành cho bản thử. Bản này bổ sung đo trong tối đa 20 phút hoạt động, ghi đè hai file đo khi khởi động lại. Sao chép `Documents/qa-frames.jsonl` và `Documents/qa-memory.csv` vào cùng thư mục trước khi mở lại. Chạy `python3 scripts/device_metrics.py THU_MUC` để tổng hợp.
 
