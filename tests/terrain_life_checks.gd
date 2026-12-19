@@ -51,7 +51,7 @@ func run(runner: Node) -> void:
 			if absf(grade) > 0.12:
 				climbed = true
 				pitched_right = pitched_right and signf(node.basis.z.y) == signf(grade)
-	_check.call(traffic.cars.size() > 6 and kinds.has("scooter") and kinds.has("taxi") and kinds.has("bus") and kinds.has("car"), "cars, taxis, xe máy and the bus all run on the hill town")
+	_check.call(traffic.cars.size() > 7 and kinds.has("hatch") and kinds.has("suv") and kinds.has("ute") and kinds.has("van") and kinds.has("bike") and kinds.has("bus"), "cars, a delivery van, bicycles and the bus all run on the hill town")
 	_check.call(on_surface, "every vehicle rides at the road surface plus its lane height on a sculpted slope")
 	_check.call(climbed and pitched_right, "vehicles pitch nose-up uphill and nose-down downhill")
 	_check.call(upright, "vehicles never roll on a slope")
