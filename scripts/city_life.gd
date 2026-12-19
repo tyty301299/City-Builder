@@ -33,6 +33,7 @@ const JOGGER_SHIRTS: Array[Color] = [Color("d64933"), Color("4fa6a8"), Color("ed
 const LOOKS: Array[String] = ["casual", "cap", "long_hair", "jogger", "backpack", "dog"]
 ## Seconds of quiet after a terrain edit before parked people, bubbles and coins re-seat.
 const REGROUND_DELAY: float = 0.2
+var _square_time: float = 0.0
 
 var active: bool = false:
 	set(value):
@@ -199,7 +200,22 @@ func _process(delta: float) -> void:
 		return
 	var step: float = minf(delta, 0.25)
 	var turn_weight: float = 1.0 - exp(-9.0 * step)
+	if _gathering.get_child_count() > 0:
+		_square_time = fmod(_square_time + step, TAU)
+		for i: int in range(_gathering.get_child_count()):
+			var visitor := _gathering.get_child(i) as Node3D
+			# Turn in pairs towards neighbours at the fountain.
+			if visitor.has_meta("facing"):
+				visitor.rotation.y = float(visitor.get_meta("facing")) + cos(_square_time) * (0.62 if i % 2 == 0 else -0.62)
 	for walker: Dictionary in walkers:
+		# Dog walkers stop for a sniff, looking around, then carry on.
+		if float(walker.get("wait_seconds", 0.0)) > 0.0:
+			walker.wait_seconds = maxf(0.0, float(walker.wait_seconds) - step)
+			walker.heading = float(walker.pause_heading) + sin(PI * float(walker.wait_seconds) / 1.8) * 0.95
+			_place_walker(walker)
+			(walker.left_leg as Node3D).rotation.x = 0.0
+			(walker.right_leg as Node3D).rotation.x = 0.0
+			continue
 		var path: PackedVector3Array = walker.path
 		var position_value: Vector3 = walker.position
 		var segment: int = walker.segment
@@ -215,6 +231,10 @@ func _process(delta: float) -> void:
 				position_value = target
 				remaining -= distance
 				segment = (segment + 1) % path.size()
+				if str(walker.get("kind", "")) == "dog" and segment == 6 % path.size():
+					walker.pause_heading = walker.heading
+					walker.wait_seconds = 1.8
+					remaining = 0.0
 				hops += 1
 			else:
 				position_value = position_value.move_toward(target, remaining)
@@ -332,7 +352,8 @@ func _spawn(index: int) -> void:
 	var direction: Vector3 = path[initial + 1] - path[initial]
 	var walker: Dictionary = {"node": node, "route": route, "path": path, "segment": initial, "position": path[initial],
 		"heading": atan2(direction.x, direction.z), "goal": atan2(direction.x, direction.z),
-		"phase": float(index), "speed": {"jogger": 0.78, "dog": 0.36}.get(look(index), 0.42 + (index % 3) * 0.06), "left_leg": legs[0], "right_leg": legs[1]}
+		"phase": float(index), "speed": {"jogger": 0.78, "dog": 0.36}.get(look(index), 0.42 + (index % 3) * 0.06), "left_leg": legs[0], "right_leg": legs[1],
+		"kind": look(index), "wait_seconds": 0.0, "pause_heading": 0.0}
 	_place_walker(walker)
 	walkers.append(walker)
 
@@ -415,6 +436,7 @@ func _refresh_gathering(supported: int) -> void:
 		var spot := Vector2(point.x + offsets[i].x, point.y + offsets[i].y)
 		node.position = Vector3(spot.x, ground_y(spot.x, spot.y) + GROUND, spot.y)
 		node.rotation.y = atan2(-offsets[i].x, -offsets[i].y)
+		node.set_meta("facing", node.rotation.y)
 
 
 ## A couple of shoppers stand on the kerb in front of connected shops.

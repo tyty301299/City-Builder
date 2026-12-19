@@ -309,7 +309,7 @@ func _migration(catalog: Array[Structure]) -> void:
 func _layout(game: Node3D, action: String) -> void:
 	var tree: SceneTree = _runner.get_tree()
 	var previous_size: Vector2i = tree.root.size
-	for size: Vector2i in [Vector2i(667, 375), Vector2i(844, 390), Vector2i(1280, 720)]:
+	for size: Vector2i in preload("res://tests/mobile_sizes.gd").MOBILE_SIZES:
 		tree.root.size = size
 		await tree.process_frame
 		await tree.process_frame

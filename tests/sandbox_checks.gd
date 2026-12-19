@@ -157,7 +157,7 @@ func run(runner: Node) -> void:
 	_check.call(SaveStore.decode(fake_progress, b.structures) == null, "creative save rejects fabricated campaign progress")
 	game._open_menu()
 	var previous_size: Vector2i = tree.root.size
-	for size: Vector2i in [Vector2i(667, 375), Vector2i(844, 390), Vector2i(1280, 720)]:
+	for size: Vector2i in preload("res://tests/mobile_sizes.gd").MOBILE_SIZES:
 		tree.root.size = size
 		for mode: String in CitySlots.MODES:
 			hud.select_play_mode(mode)

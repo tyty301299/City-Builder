@@ -155,7 +155,7 @@ func _state(builder: Node3D) -> Dictionary:
 func _layout(runner: Node, game: Node3D) -> void:
 	var tree: SceneTree = runner.get_tree()
 	var previous_size: Vector2i = tree.root.size
-	for size: Vector2i in [Vector2i(667, 375), Vector2i(844, 390), Vector2i(1280, 720)]:
+	for size: Vector2i in preload("res://tests/mobile_sizes.gd").MOBILE_SIZES:
 		tree.root.size = size
 		game._action("mission")
 		await tree.process_frame

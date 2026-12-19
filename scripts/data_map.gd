@@ -11,6 +11,7 @@ class_name DataMap
 @export var completed_objectives: Array[String] = []
 @export var seen_stories: Array[String] = []
 @export var stable_cycles: int = 0
+@export var city_medals: int = 0
 @export var shortage_seconds: int = 0
 ## Sculpted land (CityTerrain samples, metres). Empty means flat, as in old saves.
 @export var terrain_heights: PackedFloat32Array = PackedFloat32Array()
@@ -31,6 +32,7 @@ func copy_progress_to(target: DataMap) -> void:
 	target.completed_objectives = completed_objectives.duplicate()
 	target.seen_stories = seen_stories.duplicate()
 	target.stable_cycles = stable_cycles
+	target.city_medals = city_medals
 	target.shortage_seconds = shortage_seconds
 	target.decorations = decorations.duplicate()
 	target.history = history.duplicate()

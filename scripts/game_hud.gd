@@ -425,7 +425,8 @@ func update_metrics(map: DataMap, economy: CityEconomy) -> void:
 	_land.tooltip_text = "Đất %d×%d · Xem khu đất và điều kiện mở rộng" % [plot_size, plot_size]
 	HUDTheme.set_display_text(_population, "%s / %s" % [_number(map.population), _number(economy.housing_capacity)])
 	HUDTheme.set_display_text(_happiness, "%d%%" % economy.happiness)
-	var net: int = economy.revenue(map.population) - economy.upkeep
+	var cost := economy.operating_cost(map)
+	var net: int = economy.revenue(map.population) - cost
 	HUDTheme.set_display_text(_income, ("+$" if net >= 0 else "−$") + _number(absi(net)))
 	if map.is_creative():
 		HUDTheme.set_display_text(_income, "$0")
@@ -447,7 +448,10 @@ func update_metrics(map: DataMap, economy: CityEconomy) -> void:
 	_mission_icon.texture = load("res://sprites/ui/%s.svg" % ("sparkle" if map.is_creative() else "star")) as Texture2D
 	_mission_button.tooltip_text = "Xem nhu cầu dịch vụ" if map.is_creative() else "Xem gợi ý xây cho mục tiêu"
 	_mission_button.accessibility_name = "%s · %s · %s" % [_mission_caption.text, _mission.text, _mission_status.text]
-	_budget_status.text = "Thu $%d · Chi $%d · Kỳ sau %ds" % [economy.revenue(map.population), economy.upkeep, 10 - map.cycle_seconds]
+	_budget_status.text = "Thu $%d · Chi $%d · Kỳ sau %ds" % [economy.revenue(map.population), cost, 10 - map.cycle_seconds]
+	var reserve := economy.recovery_reserve(map)
+	if reserve > 0:
+		_budget_status.text = "Chi $%d · Giữ $%d để khôi phục dịch vụ" % [cost, reserve]
 	if map.is_creative():
 		_budget_status.text = "Xây và dỡ bỏ miễn phí · Mở toàn bộ công trình"
 	_demolish.text = "Dỡ bỏ" if map.is_creative() else "Bán"

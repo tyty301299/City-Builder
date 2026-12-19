@@ -19,6 +19,7 @@ def main():
     build.stage_source(project)
     probe = project / "tests/device"
     shutil.copy2(probe / "frame_probe.gd", project / "frame_probe.gd")
+    shutil.copy2(probe / "load_probe.gd", project / "load_probe.gd")
     config = project / "project.godot"
     config.write_text(config.read_text().replace("[autoload]", '[autoload]\nDeviceProbe="*res://frame_probe.gd"', 1))
     target = folder / "ios"

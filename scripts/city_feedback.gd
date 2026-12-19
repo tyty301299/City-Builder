@@ -27,6 +27,8 @@ var _effects := Node3D.new()
 var _coverage_key: String = ""
 var _tweens: Array[Tween] = []
 var _animation_active: bool = false
+var _home_hint := HUDTheme.label("", 19, Color.WHITE)
+var _home_position: Vector3
 
 
 func _ready() -> void:
@@ -36,10 +38,47 @@ func _ready() -> void:
 		gridmap = get_parent().gridmap
 	if structures_view == null and get_parent() != null and "structures_view" in get_parent():
 		structures_view = get_parent().structures_view
+	_home_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_home_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_home_hint.add_theme_stylebox_override("normal", HUDTheme.panel(HUDTheme.INK, 12, 9, false))
+	_home_hint.hide()
+	add_child(_home_hint)
+	set_process(false)
+
+
+func explain_home(anchor: Vector3, message: String) -> void:
+	_home_position = anchor
+	if message != _home_hint.text:
+		_home_hint.text = message
+		_home_hint.reset_size()
+	_sync_home_hint()
+
+
+func _sync_home_hint() -> void:
+	var enabled := _animation_active and not _home_hint.text.is_empty()
+	set_process(enabled)
+	if enabled:
+		_process(0.0)
+	else:
+		_home_hint.hide()
+
+
+func _process(_delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or camera.is_position_behind(_home_position):
+		_home_hint.hide()
+		return
+	var point := camera.unproject_position(_home_position)
+	var screen := get_viewport().get_visible_rect()
+	_home_hint.visible = screen.has_point(point)
+	if _home_hint.visible:
+		var x := clampf(point.x - _home_hint.size.x * 0.5, 8.0, screen.size.x - _home_hint.size.x - 8.0)
+		_home_hint.position = Vector2(x, maxf(8.0, point.y - _home_hint.size.y - 12.0)).round()
 
 
 func set_animation_active(enabled: bool) -> void:
 	_animation_active = enabled
+	_sync_home_hint()
 	for tween: Tween in _tweens:
 		if tween.is_valid():
 			if enabled:
@@ -52,6 +91,7 @@ func set_animation_active(enabled: bool) -> void:
 
 
 func clear_effects() -> void:
+	explain_home(Vector3.ZERO, "")
 	for tween: Tween in _tweens:
 		if tween.is_valid():
 			tween.kill()

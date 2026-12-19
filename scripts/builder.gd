@@ -5,6 +5,7 @@ signal selection_changed
 signal notice(message: String)
 signal slot_action_requested(action: String)
 signal placement_committed(cell: Vector2i, item: int)
+signal checkpoint_finished(error: int, dispatch_us: int, total_us: int)
 
 enum Mode { VIEW, BUILD, DEMOLISH, ROAD, MOVE, UPGRADE, EXPAND }
 
@@ -24,9 +25,14 @@ var active_slot: String = "campaign"
 var input_enabled: bool = true
 var simulation_enabled: bool = false
 var economy := CityEconomy.new()
+var _offline_sources: Dictionary = {}
 var _dirty: bool = false
 var _elapsed: float = 0.0
 var _save_debounce: Timer
+var _writer: Thread
+var _write_started: int
+var _dispatch_us: int
+var _save_cells: Array[DataStructure] = []
 var feedback: CityFeedback
 var life: CityLife
 var terrain: CityTerrain
@@ -77,7 +83,7 @@ func _ready() -> void:
 	_update_preview()
 	var timer := Timer.new()
 	timer.wait_time = 20.0
-	timer.timeout.connect(_autosave)
+	timer.timeout.connect(_periodic_save)
 	add_child(timer)
 	timer.start()
 	_save_debounce = Timer.new()
@@ -95,6 +101,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _writer != null and not _writer.is_alive():
+		_finish_write()
 	if not simulation_enabled:
 		return
 	_elapsed += minf(delta, 1.0)
@@ -624,6 +632,7 @@ func snapshot() -> DataMap:
 
 
 func save_city(quiet: bool = false) -> Error:
+	_finish_write()
 	if map.play_mode != active_slot or not CitySlots.MODES.has(active_slot):
 		notice.emit("Chưa lưu: chế độ thành phố không khớp bản lưu đang mở.")
 		return ERR_INVALID_DATA
@@ -639,6 +648,7 @@ func save_city(quiet: bool = false) -> Error:
 
 
 func load_city() -> bool:
+	_finish_write()
 	var loaded: DataMap = SaveStore.read_file(save_path, structures, active_slot)
 	var recovered: bool = false
 	if loaded == null:
@@ -653,6 +663,7 @@ func load_city() -> bool:
 
 
 func switch_city(play_mode: String, target_path: String, create_new: bool = false) -> bool:
+	_finish_write()
 	if not CitySlots.MODES.has(play_mode) or target_path.is_empty():
 		return false
 	if play_mode != active_slot and ProjectSettings.globalize_path(target_path).simplify_path() == ProjectSettings.globalize_path(save_path).simplify_path():
@@ -731,6 +742,7 @@ func new_city() -> void:
 
 
 func _apply_map(loaded: DataMap) -> void:
+	_finish_write()
 	gridmap.clear()
 	map = loaded
 	for cell: DataStructure in loaded.structures:
@@ -821,6 +833,13 @@ func _update_selector() -> void:
 		_move_material.albedo_color = Color(1.0, 0.72, 0.18, 0.65)
 	if feedback != null:
 		feedback.show_coverage(Vector2i(selected_cell.x, selected_cell.z), economy.connected_home_cells, mode == Mode.BUILD and has_selection and structures[index].kind == CityEconomy.PARK)
+		var item: int = gridmap.get_cell_item(selected_cell) if mode == Mode.VIEW and has_selection else -1
+		if item >= 0 and structures[item].kind == CityEconomy.HOUSING:
+			var height := gridmap.mesh_library.get_item_mesh(item).get_aabb().end.y
+			var pad: float = structures_view.cell_y(Vector2i(selected_cell.x, selected_cell.z)) if structures_view != null else 0.0
+			feedback.explain_home(Vector3(selected_cell) + Vector3.UP * (height + pad), home_hint())
+		else:
+			feedback.explain_home(Vector3.ZERO, "")
 
 
 func _get_mesh(scene: PackedScene) -> Mesh:
@@ -828,18 +847,69 @@ func _get_mesh(scene: PackedScene) -> Mesh:
 
 
 func _autosave() -> void:
+	_finish_write()
 	if _dirty:
 		save_city(true)
 
 
+func _periodic_save(force: bool = false) -> void:
+	if not force and (not _dirty or (_writer != null and _writer.is_alive())):
+		return
+	_finish_write()
+	_write_started = Time.get_ticks_usec()
+	if map.play_mode != active_slot or not CitySlots.MODES.has(active_slot):
+		checkpoint_finished.emit(ERR_INVALID_DATA, 0, 0)
+		return
+	# Edits replace the immutable cell snapshot in _rebuild_economy. Only
+	# progress changes between edits. The worker never touches the scene tree.
+	var state := DataMap.new()
+	map.copy_progress_to(state)
+	state.structures = _save_cells
+	_writer = Thread.new()
+	var error := _writer.start(SaveStore.write.bind(save_path, state, structures))
+	if error != OK:
+		_writer = null
+		var result := save_city(true)
+		var duration := Time.get_ticks_usec() - _write_started
+		checkpoint_finished.emit(result, duration, duration)
+		return
+	_dispatch_us = Time.get_ticks_usec() - _write_started
+	# A later edit sets this again. A successful older save must not clear it.
+	_dirty = false
+
+
+func _finish_write() -> void:
+	if _writer == null:
+		return
+	var error: int = _writer.wait_to_finish()
+	_writer = null
+	if error != OK:
+		_dirty = true
+		notice.emit("Chưa lưu được thành phố. Hãy thử lại.")
+	checkpoint_finished.emit(error, _dispatch_us, Time.get_ticks_usec() - _write_started)
+
+
+func _exit_tree() -> void:
+	_finish_write()
+
+
 func _mark_dirty() -> void:
 	_dirty = true
+	if OS.has_feature("ios"):
+		# Commit after the edit and its rewards, before a possible suspension.
+		call_deferred("_autosave")
 	_save_debounce.start()
 
 
 func _rebuild_economy() -> void:
 	var state: DataMap = snapshot()
+	_save_cells = state.structures
 	economy.rebuild(state, structures)
+	_offline_sources.clear()
+	for entry: DataStructure in state.structures:
+		var kind: int = structures[entry.structure].kind
+		if kind in [CityEconomy.POWER, CityEconomy.WATER] and not economy._next_to_road(entry.position):
+			_offline_sources[kind] = true
 	life.rebuild(state, economy)
 	CityScenario.validate_stability(map, economy)
 	if map.population <= economy.target_population:
@@ -919,6 +989,22 @@ func sale_advice() -> String:
 	return "Dỡ bỏ miễn phí · Không hoàn tiền trong chế độ tự do" if map.is_creative() else "Hoàn lại 50%% giá xây · Chi phí vận hành sau bán $%d/kỳ" % projected.upkeep
 
 
+func home_hint() -> String:
+	var cell := Vector2i(selected_cell.x, selected_cell.z)
+	if not economy._next_to_road(cell):
+		return "Thiếu đường\nNối sát nhà về lối vào"
+	# Utilities are shared. Never invent a per-house occupancy value.
+	var source: int = CityEconomy.POWER if economy.power <= economy.water else CityEconomy.WATER
+	var name := "điện" if source == CityEconomy.POWER else "nước"
+	if economy.target_population < economy.housing_capacity:
+		if _offline_sources.has(source):
+			return "Thiếu %s\nNối đường vào trạm %s" % [name, name]
+		return "Thiếu %s\nĐặt trạm %s cạnh đường nối" % [name, name]
+	if map.population == 0 and economy.target_population > 0:
+		return "Đủ dịch vụ\nĐang đón cư dân"
+	return ""
+
+
 func describe_selected() -> String:
 	var item: int = gridmap.get_cell_item(selected_cell)
 	if item == -1:
@@ -927,8 +1013,9 @@ func describe_selected() -> String:
 	var status: String = "Đã nối đường" if economy._next_to_road(Vector2i(selected_cell.x, selected_cell.z)) else "Chưa nối đường vào"
 	if structure.kind == CityEconomy.ROAD:
 		status = "Đường đã nối" if economy.connected_roads.has(Vector2i(selected_cell.x, selected_cell.z)) else "Đoạn đường chưa nối vào thành phố"
-	elif structure.kind == CityEconomy.HOUSING and status == "Đã nối đường":
-		status = economy.need(map)
+	elif structure.kind == CityEconomy.HOUSING:
+		var hint := home_hint()
+		status = economy.need(map) if hint.is_empty() else hint.replace("\n", " · ")
 	elif CityEconomy.is_landmark(structure) and not map.is_creative():
 		return "%s · Du lịch +$%d/kỳ · Chi phí $%d/10 giây" % [status, structure.income if status == "Đã nối đường" else 0, structure.upkeep]
 	elif structure.kind == CityEconomy.COMMERCE:

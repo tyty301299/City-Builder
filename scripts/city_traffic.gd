@@ -84,6 +84,10 @@ func _process(delta: float) -> void:
 	var step: float = clampf(delta, 0.0, 0.25)
 	var turn_weight: float = 1.0 - exp(-11.0 * step)
 	for car: Dictionary in cars:
+		# Buses pause at the far end of their route, as at a stop.
+		if float(car.get("wait_seconds", 0.0)) > 0.0:
+			car.wait_seconds = maxf(0.0, float(car.wait_seconds) - step)
+			continue
 		var route: PackedVector3Array = car.route
 		var position_value: Vector3 = car.position
 		var segment: int = car.segment
@@ -113,6 +117,9 @@ func _process(delta: float) -> void:
 				remaining -= distance
 				segment = (segment + 1) % route.size()
 				hops += 1
+				if car.kind == "bus" and segment == route.size() / 2:
+					car.wait_seconds = 1.6
+					break
 			else:
 				position_value = position_value.move_toward(target, remaining)
 				remaining = 0.0
@@ -218,7 +225,7 @@ func _spawn(index: int) -> bool:
 		var segment: int = (initial + attempt) % (route.size() - 1)
 		var direction: Vector3 = route[segment + 1] - route[segment]
 		var car: Dictionary = {"route": route, "segment": segment, "position": route[segment], "heading": atan2(direction.x, direction.z),
-			"goal": atan2(direction.x, direction.z), "lane": lane, "kind": kind, "length": LENGTHS.get(kind, 0.31),
+			"goal": atan2(direction.x, direction.z), "lane": lane, "kind": kind, "length": LENGTHS.get(kind, 0.31), "wait_seconds": 0.0,
 			"speed": {"bus": 0.55, "van": 0.72, "bike": 0.6 + (index % 3) * 0.04, "scooter": 0.95}.get(kind, 0.78 + (index % 3) * 0.08)}
 		var spot: Vector3 = _lane_point(car)
 		if not _free_at(spot):

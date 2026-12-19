@@ -95,6 +95,8 @@ func _ready() -> void:
 	blocker.store_string("occupied")
 	blocker.close()
 	check(SaveStore.write(blocked_path.path_join("city.json"), builder.snapshot(), builder.structures) != OK, "write failure is reported")
+	_medals(builder.structures)
+	_recovery_budget(builder.structures)
 	await _scenario_flow(game)
 	await _build_tools(game)
 	builder.load_sample()
@@ -108,6 +110,7 @@ func _ready() -> void:
 	await ServiceViewChecks.new().run(self)
 	await LifeStageChecks.new().run(self)
 	await SessionChecks.new().run(self)
+	await preload("res://tests/home_hint_checks.gd").new().run(self)
 	await InteractionChecks.new().run(self)
 	await InvestmentChecks.new().run(self)
 	await GrowthChoiceChecks.new().run(self)
@@ -343,7 +346,7 @@ func _build_tools(game: Node3D) -> void:
 
 func _tool_layout(hud: CanvasLayer, tool: String) -> void:
 	var previous_size: Vector2i = get_tree().root.size
-	for size: Vector2i in [Vector2i(667, 375), Vector2i(844, 390), Vector2i(1280, 720)]:
+	for size: Vector2i in preload("res://tests/mobile_sizes.gd").MOBILE_SIZES:
 		get_tree().root.size = size
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -564,7 +567,7 @@ func _add_cell(map: DataMap, position: Vector2i, structure: int) -> void:
 func _layout(hud: CanvasLayer) -> void:
 	var window := get_tree().root
 	var previous_size: Vector2i = window.size
-	for size: Vector2i in [Vector2i(844, 390), Vector2i(667, 375), Vector2i(1280, 720)]:
+	for size: Vector2i in preload("res://tests/mobile_sizes.gd").MOBILE_SIZES:
 		window.size = size
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -852,3 +855,63 @@ func check(condition: bool, description: String) -> void:
 	else:
 		failed += 1
 		push_error("FAIL: " + description)
+
+
+func _recovery_budget(catalog: Array[Structure]) -> void:
+	var state := DataMap.new()
+	var economy := CityEconomy.new()
+	economy.rebuild(state, catalog)
+	economy.upkeep = 40
+	state.peak_population = 199
+	check(economy.recovery_reserve(state) == 0, "small towns retain normal operating charges")
+	state.peak_population = 200
+	state.cash = 1410
+	check(economy.recovery_reserve(state) == 1400 and economy.operating_cost(state) == 10, "both missing utilities protect both station prices")
+	state.cycle_seconds = 9
+	economy.step(state)
+	check(state.cash == 1400, "settlement debits only the available surplus")
+	state.cash = 100
+	state.cycle_seconds = 9
+	economy.step(state)
+	check(state.cash == 100 and economy.recovery_reserve(state) == 100, "a depleted reserve grants no money")
+	state.cash = 2000
+	economy.water = 200
+	check(economy.recovery_reserve(state) == 800, "water alone leaves only the electricity reserve")
+	state.population = 1
+	check(economy.recovery_reserve(state) == 0, "operating charges resume with residents")
+	state.population = 0
+	state.play_mode = "sandbox"
+	check(economy.recovery_reserve(state) == 0, "creative cities never participate in relief")
+	economy.happiness = 100
+	check(economy.revenue(100) == 50 and economy.revenue(200) == 75, "only housing income above 100 residents is discounted")
+
+
+func _medals(catalog: Array[Structure]) -> void:
+	var map := DataMap.new()
+	var economy := CityEconomy.new()
+	var fake := SaveStore.encode(map, catalog)
+	fake.city_medals = 1
+	check(SaveStore.decode(fake, catalog) == null, "early campaign cannot import unearned medal progress")
+	for objective: Dictionary in CityScenario.CAMPAIGN.objectives:
+		map.completed_objectives.append(str(objective.id))
+	var old := SaveStore.encode(map, catalog)
+	old.erase("city_medals")
+	check(SaveStore.decode(old, catalog).city_medals == 0, "old completed save starts with zero medals")
+	map.population = 800
+	map.peak_population = 800
+	economy.target_population = 200
+	check(CityScenario.advance(map, economy, true) == 0, "service shortage cannot unlock population medal")
+	economy.target_population = 800
+	check(CityScenario.advance(map, economy, true) == 500 and map.city_medals == 1, "first medal unlocks green city challenge")
+	check(CityScenario.advance(map, economy, true) == 0, "green city requires actual park access")
+	economy.homes_with_park = 20
+	check(CityScenario.advance(map, economy, true) == 500 and map.city_medals == 2, "green city rewards twenty served homes")
+	economy.happiness = 89
+	check(CityScenario.advance(map, economy, true) == 0, "prosperity requires happiness")
+	economy.happiness = 90
+	economy.upkeep = 1000
+	check(CityScenario.advance(map, economy, true) == 0, "prosperity requires solvency")
+	economy.upkeep = 100
+	check(CityScenario.advance(map, economy, true) == 500, "prosperity rewards a healthy city")
+	var restored := SaveStore.decode(SaveStore.encode(map, catalog), catalog)
+	check(restored.city_medals == 3 and CityScenario.advance(restored, economy, true) == 0 and restored.cash == 11500, "reloading medals cannot duplicate rewards")
