@@ -12,6 +12,9 @@ class_name DataMap
 @export var seen_stories: Array[String] = []
 @export var stable_cycles: int = 0
 @export var shortage_seconds: int = 0
+## Sculpted land (CityTerrain samples, metres). Empty means flat, as in old saves.
+@export var terrain_heights: PackedFloat32Array = PackedFloat32Array()
+@export var water_level: float = -0.3
 
 
 func copy_progress_to(target: DataMap) -> void:

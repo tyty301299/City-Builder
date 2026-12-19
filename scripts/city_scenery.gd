@@ -340,6 +340,19 @@ static func _axis(fine_from: float, fine_to: float) -> PackedFloat32Array:
 	return values
 
 
+## Insert the land's border lines so the hole for CityTerrain has exact edges.
+static func _with_land_edges(values: PackedFloat32Array) -> PackedFloat32Array:
+	var result := PackedFloat32Array()
+	var edges: Array[float] = [CityTerrain.ORIGIN.x, CityTerrain.ORIGIN.x + CityTerrain.EXTENT]
+	for v: float in values:
+		while not edges.is_empty() and edges[0] <= v + 0.001:
+			if absf(edges[0] - v) > 0.001:
+				result.append(edges[0])
+			edges.pop_front()
+		result.append(v)
+	return result
+
+
 static func height_at(x: float, z: float, noise: FastNoiseLite, detail: FastNoiseLite) -> float:
 	var ring: float = maxf(absf(x + 0.5), absf(z + 0.5))
 	if ring < 17.6:
@@ -360,8 +373,8 @@ static func height_at(x: float, z: float, noise: FastNoiseLite, detail: FastNois
 
 
 static func _terrain(noise: FastNoiseLite, detail: FastNoiseLite) -> ArrayMesh:
-	var xs: PackedFloat32Array = _axis(15.0, 36.0)
-	var zs: PackedFloat32Array = _axis(INF, INF)
+	var xs: PackedFloat32Array = _with_land_edges(_axis(15.0, 36.0))
+	var zs: PackedFloat32Array = _with_land_edges(_axis(INF, INF))
 	var width: int = xs.size()
 	var vertices := PackedVector3Array()
 	vertices.resize(width * zs.size())
@@ -378,8 +391,13 @@ static func _terrain(noise: FastNoiseLite, detail: FastNoiseLite) -> ArrayMesh:
 			var front: Vector3 = vertices[mini(j + 1, zs.size() - 1) * width + i]
 			normals[j * width + i] = (front - back).cross(right - left).normalized()
 	var indices := PackedInt32Array()
+	var land := Rect2(CityTerrain.ORIGIN, Vector2(CityTerrain.EXTENT, CityTerrain.EXTENT))
 	for j: int in range(zs.size() - 1):
 		for i: int in range(width - 1):
+			# The sculptable land draws itself (CityTerrain); leave an exact hole for it.
+			var middle := Vector2((xs[i] + xs[i + 1]) * 0.5, (zs[j] + zs[j + 1]) * 0.5)
+			if land.has_point(middle):
+				continue
 			var a: int = j * width + i
 			indices.append_array([a, a + 1, a + width, a + 1, a + width + 1, a + width])
 	var arrays := []

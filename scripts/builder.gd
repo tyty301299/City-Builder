@@ -29,6 +29,8 @@ var _elapsed: float = 0.0
 var _save_debounce: Timer
 var feedback: CityFeedback
 var life: CityLife
+var terrain: CityTerrain
+var _pin_key: int = 0
 var road_cells: Array[Vector2i] = []
 var road_anchor := Vector2i.ZERO
 var road_horizontal_first: bool = true
@@ -58,6 +60,8 @@ func _ready() -> void:
 		library.create_item(item)
 		library.set_item_mesh(item, _get_mesh(structures[item].model))
 	gridmap.mesh_library = library
+	terrain = CityTerrain.new()
+	add_child(terrain)
 	_update_preview()
 	var timer := Timer.new()
 	timer.wait_time = 20.0
@@ -74,6 +78,7 @@ func _ready() -> void:
 	life = CityLife.new()
 	add_child(life)
 	life.configure(structures, library)
+	changed.connect(sync_terrain_pins)
 	_rebuild_economy()
 
 
@@ -213,11 +218,28 @@ func preview_at_screen(position: Vector2) -> void:
 
 
 func _screen_cell(position: Vector2) -> Variant:
-	var plane := Plane(Vector3.UP, 0.0)
-	var world: Variant = plane.intersects_ray(view_camera.project_ray_origin(position), view_camera.project_ray_normal(position))
+	var world: Variant = screen_ground(position)
 	if world == null:
 		return null
 	return Vector3i(roundi(world.x), 0, roundi(world.z))
+
+
+## Where a screen point meets the (sculpted) ground, or null.
+func screen_ground(position: Vector2) -> Variant:
+	return terrain.raycast(view_camera.project_ray_origin(position), view_camera.project_ray_normal(position))
+
+
+## Built cells and land outside the plot are pinned so sculpting never moves them.
+func sync_terrain_pins(force: bool = false) -> void:
+	var used: Array[Vector3i] = gridmap.get_used_cells()
+	var key: int = hash([used, map.plot_tier])
+	if key == _pin_key and not force:
+		return
+	_pin_key = key
+	var cells: Array[Vector2i] = []
+	for cell: Vector3i in used:
+		cells.append(Vector2i(cell.x, cell.z))
+	terrain.set_pins(cells, float(CityDevelopment.plot_size(map.plot_tier)) / 2.0)
 
 
 func rotate_selection() -> void:
@@ -497,6 +519,8 @@ func snapshot() -> DataMap:
 		cell.orientation = gridmap.get_cell_item_orientation(position)
 		cell.structure = gridmap.get_cell_item(position)
 		result.structures.append(cell)
+	result.terrain_heights = terrain.export_heights()
+	result.water_level = terrain.water_level
 	return result
 
 
@@ -607,6 +631,8 @@ func _apply_map(loaded: DataMap) -> void:
 	map = loaded
 	for cell: DataStructure in loaded.structures:
 		gridmap.set_cell_item(Vector3i(cell.position.x, 0, cell.position.y), cell.structure, cell.orientation)
+	terrain.load_heights(loaded.terrain_heights, loaded.water_level)
+	sync_terrain_pins(true)
 	_dirty = false
 	_save_debounce.stop()
 	_elapsed = 0.0

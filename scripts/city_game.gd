@@ -26,6 +26,7 @@ func _ready() -> void:
 			_setup_simulator_render(profile)
 	_plot_material = (($Ground.mesh as PlaneMesh).material as ShaderMaterial).duplicate() as ShaderMaterial
 	$Ground.material_override = _plot_material
+	builder.terrain.attach_overlay($Ground, _plot_material)
 	if DisplayServer.get_name() != "headless":
 		get_window().title = str(ProjectSettings.get_setting("application/config/name")) + " · " + str(ProjectSettings.get_setting("application/config/version", "0.4.9"))
 	for argument: String in OS.get_cmdline_user_args():

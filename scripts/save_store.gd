@@ -2,7 +2,7 @@ class_name SaveStore
 extends RefCounted
 ## Validate into a new map first; never discard the live city on read failure.
 
-const VERSION: int = 4
+const VERSION: int = 5
 
 
 static func encode(map: DataMap, catalog: Array[Structure]) -> Dictionary:
@@ -18,7 +18,9 @@ static func encode(map: DataMap, catalog: Array[Structure]) -> Dictionary:
 		"cycle_seconds": map.cycle_seconds,
 		"completed_objectives": map.completed_objectives.duplicate(),
 		"seen_stories": map.seen_stories.duplicate(),
-		"stable_cycles": map.stable_cycles, "shortage_seconds": map.shortage_seconds}
+		"stable_cycles": map.stable_cycles, "shortage_seconds": map.shortage_seconds,
+		"water_level": snappedf(map.water_level, 0.01),
+		"terrain": CityTerrain.encode_heights(map.terrain_heights)}
 
 
 static func decode(value: Variant, catalog: Array[Structure]) -> DataMap:
@@ -69,6 +71,8 @@ static func decode(value: Variant, catalog: Array[Structure]) -> DataMap:
 	if result.is_creative() and (not result.completed_objectives.is_empty() or not result.seen_stories.is_empty()):
 		return null
 	result.peak_population = maxi(result.peak_population, result.population)
+	if int(document["schema_version"]) >= 5 and not _read_terrain(document, result):
+		return null
 	for entry: Variant in cells:
 		if not entry is Dictionary:
 			return null
@@ -164,6 +168,22 @@ static func read_file(path: String, catalog: Array[Structure], expected_mode: St
 	if result != null and not expected_mode.is_empty() and result.play_mode != expected_mode:
 		return null
 	return result
+
+
+## Saves before v5 have no terrain: they load as flat land with the default water.
+static func _read_terrain(document: Dictionary, result: DataMap) -> bool:
+	var level: Variant = document.get("water_level", CityTerrain.DEFAULT_WATER)
+	if not (level is int or level is float) or not is_finite(float(level)) or float(level) < CityTerrain.MIN_WATER or float(level) > CityTerrain.MAX_WATER:
+		return false
+	result.water_level = float(level)
+	var text: Variant = document.get("terrain", "")
+	if not text is String:
+		return false
+	if not str(text).is_empty():
+		result.terrain_heights = CityTerrain.decode_heights(str(text))
+		if result.terrain_heights.is_empty():
+			return false
+	return true
 
 
 static func _integer(value: Variant, minimum: int, maximum: int) -> bool:

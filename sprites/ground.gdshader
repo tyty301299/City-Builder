@@ -13,8 +13,21 @@ uniform sampler2D world_mask : filter_linear, repeat_disable, hint_default_black
 uniform float mask_extent = 96.0;
 // Must match CityScenery.river_x().
 uniform float river_center = 25.0;
+// Sculpted land (CityTerrain): one texel per vertex of its grid mesh, heights in metres.
+uniform bool displaced = false;
+uniform sampler2D height_map : filter_linear, repeat_disable, hint_default_black;
+uniform vec2 terrain_origin = vec2(-16.5, -16.5);
+uniform float terrain_res = 4.0;
+uniform int terrain_side = 129;
+uniform float terrain_base = -0.06;
+uniform float water_level = -0.3;
+// Sculpt brush ring (xz centre, radius; radius <= 0 hides it).
+uniform vec3 brush = vec3(0.0, 0.0, 0.0);
+uniform vec3 brush_color : source_color = vec3(1.0, 0.95, 0.75);
 
 varying vec3 world_pos;
+varying float land_height;
+varying vec3 land_normal;
 
 float hash(vec2 p) {
 	p = fract(p * vec2(127.1, 311.7));
@@ -37,7 +50,25 @@ float river_x(float z) {
 	return river_center + 3.5 * sin(z * 0.045 + 0.6) + 1.4 * sin(z * 0.13 + 1.7);
 }
 
+float texel_height(ivec2 at) {
+	return texelFetch(height_map, clamp(at, ivec2(0), ivec2(terrain_side - 1)), 0).r;
+}
+
 void vertex() {
+	land_height = 0.0;
+	land_normal = vec3(0.0, 1.0, 0.0);
+	if (displaced) {
+		vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		ivec2 at = ivec2(round((world.xz - terrain_origin) * terrain_res));
+		float h = texel_height(at);
+		float e = 2.0 / terrain_res;
+		float dx = texel_height(at + ivec2(1, 0)) - texel_height(at - ivec2(1, 0));
+		float dz = texel_height(at + ivec2(0, 1)) - texel_height(at - ivec2(0, 1));
+		land_normal = normalize(vec3(-dx, e, -dz));
+		land_height = h;
+		VERTEX.y += h + terrain_base;
+		NORMAL = normalize((inverse(MODEL_MATRIX) * vec4(land_normal, 0.0)).xyz);
+	}
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -124,6 +155,23 @@ void fragment() {
 			wild = mix(wild, flower, speck * 0.8);
 			inside = ring < owned_half - 0.5 ? inside : (ring > owned_half + 0.5 ? wild : mix(wild, inside, owned));
 		}
+		if (displaced) {
+			// Sculpted land: hills darken, steep banks show earth, lake beds turn to sand.
+			float slope = 1.0 - clamp(land_normal.y, 0.0, 1.0);
+			float hill = smoothstep(0.6, 4.5, land_height);
+			inside = mix(inside, inside * vec3(0.82, 0.92, 0.86), hill * 0.6);
+			float strata = sin(land_height * 7.0 + broad * 6.0 + fine * 1.5) * 0.5 + 0.5;
+			vec3 earth = mix(lin(vec3(0.67, 0.52, 0.36)), lin(vec3(0.61, 0.47, 0.32)), strata) * (0.93 + 0.1 * fine);
+			// Grass holds on gentle slopes; only real banks show earth, ragged at the edge.
+			float cliff = smoothstep(0.5, 0.68, slope + (fine - 0.5) * 0.12);
+			vec3 rock = mix(earth, lin(vec3(0.60, 0.58, 0.52)) * (0.9 + 0.15 * fine), smoothstep(0.62, 0.8, slope) * hill);
+			inside = mix(inside, rock, cliff);
+			float wet = 1.0 - smoothstep(water_level + 0.02, water_level + 0.16, land_height);
+			vec3 sand = mix(lin(vec3(0.83, 0.74, 0.55)), lin(vec3(0.72, 0.63, 0.45)), fine);
+			inside = mix(inside, sand, wet);
+			float bed = smoothstep(water_level, water_level - 0.6, land_height);
+			inside = mix(inside, lin(vec3(0.42, 0.44, 0.33)), bed * 0.7);
+		}
 		// Soft mown edge between owned lawn and meadow.
 		inside = mix(inside, lin(vec3(0.82, 0.80, 0.58)), owned_edge * 0.5 * step(owned_half, 15.9));
 		float land = 1.0 - smoothstep(16.0 - pixel, 16.0 + pixel, ring);
@@ -152,6 +200,12 @@ void fragment() {
 		float border = 1.0 - smoothstep(pixel * 1.5, pixel * 3.0 + 0.03, abs(ring - preview_half));
 		color = mix(color, lin(vec3(1.0, 0.93, 0.70)), border * step(owned_half + 0.5, preview_half));
 		color = mix(color, lin(vec3(0.96, 0.97, 0.86)), owned_edge * 0.6);
+	}
+	if (brush.z > 0.0) {
+		float d = length(p - brush.xy);
+		float rim = 1.0 - smoothstep(0.0, max(fwidth(d) * 1.5, 0.03) + 0.05, abs(d - brush.z));
+		float fill = (1.0 - smoothstep(brush.z * 0.2, brush.z, d)) * 0.16;
+		color = mix(color, lin(brush_color), clamp(rim * 0.85 + fill, 0.0, 1.0));
 	}
 	ALBEDO = color;
 	ROUGHNESS = 1.0;
