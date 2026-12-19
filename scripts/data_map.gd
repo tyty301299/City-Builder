@@ -15,6 +15,10 @@ class_name DataMap
 ## Sculpted land (CityTerrain samples, metres). Empty means flat, as in old saves.
 @export var terrain_heights: PackedFloat32Array = PackedFloat32Array()
 @export var water_level: float = -0.3
+## Painted trees and gardens (CityDecorations records). Empty in saves before v6.
+@export var decorations: PackedByteArray = PackedByteArray()
+## Stats samples, oldest first: population, cash, happiness (CityStats). Empty before v6.
+@export var history: PackedInt32Array = PackedInt32Array()
 
 
 func copy_progress_to(target: DataMap) -> void:
@@ -28,6 +32,8 @@ func copy_progress_to(target: DataMap) -> void:
 	target.seen_stories = seen_stories.duplicate()
 	target.stable_cycles = stable_cycles
 	target.shortage_seconds = shortage_seconds
+	target.decorations = decorations.duplicate()
+	target.history = history.duplicate()
 
 
 func is_creative() -> bool:

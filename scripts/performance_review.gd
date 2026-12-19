@@ -7,6 +7,8 @@ const STATS = preload("res://tests/frame_statistics.gd")
 
 var _directory: String
 var _frames: int = 300
+## `--decorations`: fill the free land of each scenario with painted trees (up to the cap).
+var _decorations: bool = false
 var _game: Node3D
 var _builder: Node3D
 var _results: Array[Dictionary] = []
@@ -23,6 +25,8 @@ func _ready() -> void:
 			_directory = argument.trim_prefix("--report-dir=")
 		elif argument.begins_with("--frames="):
 			_frames = argument.trim_prefix("--frames=").to_int()
+		elif argument == "--decorations":
+			_decorations = true
 	if _frames < 60 or _frames > 1800 or DirAccess.make_dir_recursive_absolute(_directory) != OK:
 		push_error("FAIL: invalid benchmark frames or report directory")
 		get_tree().quit(2)
@@ -110,6 +114,7 @@ func _scenario(label: String, full: bool, layer: String) -> void:
 		"walkers": _builder.life.walkers.size(), "service_layer": layer,
 		"allocator_bytes_peak_sampled": max_memory, "draw_calls_peak_sampled": max_draw_calls,
 		"render_objects_peak_sampled": max_objects, "focus_restorations": interrupted,
+		"decorations": _game.decor.count(),
 		"raw_samples_ms": samples})
 	_results.append(result)
 	get_viewport().get_texture().get_image().save_png(_directory.path_join(label + ".png"))
@@ -134,4 +139,23 @@ func _map(full: bool) -> DataMap:
 			elif cell.position == Vector2i(1, -1):
 				cell.structure = 6
 			state.structures.append(cell)
+	if _decorations:
+		var built: Dictionary = {}
+		for cell: DataStructure in state.structures:
+			built[cell.position] = true
+		var bytes := PackedByteArray()
+		for x: int in range(-16, 16):
+			for z: int in range(-16, 16):
+				for k: int in range(4):
+					var point := Vector2(x - 0.25 + 0.5 * (k % 2), z - 0.25 + 0.5 * (k / 2))
+					if built.has(Vector2i(x, z)) or bytes.size() >= CityDecorations.CAP * CityDecorations.RECORD:
+						continue
+					var record := PackedByteArray()
+					record.resize(CityDecorations.RECORD)
+					record.encode_u16(0, CityDecorations.quantize(point.x - CityTerrain.ORIGIN.x))
+					record.encode_u16(2, CityDecorations.quantize(point.y - CityTerrain.ORIGIN.y))
+					record[4] = posmod(x * 7 + z * 3 + k, CityDecorations.KIND_COUNT)
+					record[5] = posmod(x * 31 + z * 17, 256)
+					bytes.append_array(record)
+		state.decorations = bytes
 	return state
