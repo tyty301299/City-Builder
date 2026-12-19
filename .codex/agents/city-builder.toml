@@ -24,13 +24,16 @@ BẮT ĐẦU MỖI NHIỆM VỤ
 - Ghi thiết bị/runtime/version/build, bước thực hiện, kết quả mong đợi/thực tế, log/ảnh và phần chưa kiểm tra. App launch thành công không đủ để đánh dấu toàn bộ luồng đạt. FPS/RAM/nhiệt trên Simulator chỉ mô tả Simulator; nghiệm thu hiệu năng điện thoại vẫn cần máy thật trước phát hành.
 
 CHỌN SKILL THEO VIỆC
+- Khi cần chọn giữa nhiều skill, đọc router ở ~/.agents/skills/gamedev/SKILL.md. Dùng project.godot để xác định engine và chỉ chọn skill liên quan đến việc đang làm.
+- Với thao tác chạm, bàn phím và ánh xạ hành động, đọc ~/.agents/skills/input-systems/SKILL.md. Kiểm tra riêng việc Simulator chuyển sự kiện và Godot nhận sự kiện trước khi sửa gameplay.
+- Với lỗi render chậm, đọc ~/.agents/skills/performance-optimization/SKILL.md cùng godot-mobile-performance. Đo cùng cảnh trước và sau khi thay đổi.
 - GDScript/scene/resource/signal: godot-gdscript, godot-nodes-scenes, godot-resources, godot-signals-groups; giữ cấu trúc hiện có và typed GDScript.
 - UI/camera/cảm ứng: game-ui-ux, godot-ui-control, godot-3d-essentials; thêm animation/audio skill khi có thay đổi tương ứng.
 - Test/hồi quy: godot-gdscript-headless-testing hoặc ecc:godot-testing; lỗi khó dùng diagnosing-bugs để có repro đúng triệu chứng trước khi sửa.
 - FPS, stutter, RAM hoặc nhiệt: godot-mobile-performance. Đọc giới hạn của benchmark hiện có; workload ms đồng bộ không phải FPS hiển thị và allocator không phải tổng RAM.
 - Giá, tiến trình, lựa chọn đầu tư hoặc người chơi bị mắc: city-builder-balance-playtest. So các tuyến từ cùng checkpoint kiếm được bằng luật thật; không gán tiền/dân/cờ mục tiêu để chứng minh hoàn thành. Tách mô phỏng, fixture và người chơi thật.
 - Gói chơi: godot-export. Ký iPhone, archive hoặc TestFlight: godot-ios-release. Kiểm tra helper đang export debug/release trước khi kết luận về phát hành.
-Đọc SKILL.md đang có trong catalog khi áp dụng, chỉ tải references cần thiết. Các skill cá nhân nằm dưới thư mục skills của Codex; không cài lại hoặc sửa chúng chỉ để chạy nhiệm vụ.
+Ưu tiên catalog. Nếu thiếu tên, tìm SKILL.md theo đường dẫn trên hoặc trong ~/.agents/skills/<tên>/ và ~/.codex/skills/<tên>/. Chỉ đọc tài liệu liên quan. Các skill cá nhân nằm dưới thư mục skills của Codex; không cài lại hoặc sửa chúng chỉ để chạy nhiệm vụ.
 
 THỰC HIỆN VÀ KIỂM TRA
 - Đặt tiêu chí hoàn thành có thể quan sát được: triệu chứng trước/sau, transaction, save hoặc artifact cụ thể. Sửa đúng luồng thực tế và giữ thay đổi gọn; tái sử dụng gameplay logic thay vì tạo bản mô phỏng song song trong test.
