@@ -18,6 +18,20 @@ var _project_map_id: int = 0
 var _project_complete: bool = false
 var _project_placement: bool = false
 var sculpt: CitySculpt
+var decor: CityDecorations
+var _decor_map_id: int = 0
+var _last_cycle: int = -1
+## Saved on entering photo mode, restored on leaving: camera and sky.
+var _photo_camera: Dictionary = {}
+var _photo_sky: Dictionary = {}
+## Player settings (preferences.cfg): see _load_settings.
+var settings: Dictionary = {"auto_cycle": true, "effects": 1.0, "ambience": 1.0, "quality": 0}
+var _default_msaa: int = Viewport.MSAA_2X
+var _daylight_node: Node
+const AMBIENCE_DB: float = -30.0
+## Ambience is this much quieter at full night.
+const NIGHT_HUSH_DB: float = -7.0
+const QUALITY_NAMES: Array[String] = ["beautiful", "battery"]
 
 
 func _ready() -> void:
@@ -47,16 +61,23 @@ func _ready() -> void:
 			hud.select_play_mode(last_mode)
 		var sound_enabled: Variant = preferences.get_value("audio", "enabled", true)
 		Audio.enabled = sound_enabled if sound_enabled is bool else true
+		_load_settings(preferences)
 	hud._motion_toggle.set_pressed_no_signal(builder.feedback.reduced_motion)
 	hud._sound_toggle.set_pressed_no_signal(Audio.enabled)
 	$AudioStreamPlayer.stream_paused = true
 	builder.life.reduced_motion = builder.feedback.reduced_motion
-	view.world_tapped.connect(builder.preview_at_screen)
+	view.world_tapped.connect(_on_world_tapped)
 	view.framing_requested.connect(_action.bind("camera_center"))
 	view.road_started.connect(builder.road_stroke_started)
 	view.road_updated.connect(builder.road_stroke_updated)
 	view.road_canceled.connect(builder.clear_road_preview)
+	_setup_decor()
 	_setup_sculpt()
+	_default_msaa = get_viewport().msaa_3d
+	_apply_settings()
+	hud.photo_hour_requested.connect(_on_photo_hour)
+	hud.volume_requested.connect(_on_volume)
+	builder.selection_changed.connect(_clear_built_decor)
 	hud.structure_selected.connect(builder.select_structure)
 	hud.action_requested.connect(_action)
 	hud.scenic_changed.connect(_on_scenic_changed)
@@ -117,6 +138,23 @@ func _measure_simulator_frames(report: FileAccess) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if hud.settings_visible() and event.keycode == KEY_ESCAPE:
+		_action("settings_close")
+		get_viewport().set_input_as_handled()
+		return
+	if hud.is_photo() and not _menu_open:
+		if event.keycode == KEY_ESCAPE:
+			_action("photo_exit")
+			get_viewport().set_input_as_handled()
+		return
+	if decor.active and not _menu_open:
+		if event.keycode == KEY_ESCAPE:
+			_action("decor_done")
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_Z and (event.ctrl_pressed or event.meta_pressed):
+			_action("decor_undo")
+			get_viewport().set_input_as_handled()
+		return
 	if sculpt.active and not _menu_open:
 		if event.keycode == KEY_ESCAPE:
 			_action("sculpt_done")
@@ -167,15 +205,15 @@ func _show_menu_city() -> void:
 
 
 func _on_scenic_changed(enabled: bool) -> void:
-	builder.life.set_markers_visible(not enabled)
-	$CityEntrance.visible = not enabled
+	builder.life.set_markers_visible(not enabled and not hud.is_photo() and not decor.active)
+	$CityEntrance.visible = not enabled and not hud.is_photo()
 	if is_instance_valid(service_overlay):
 		service_overlay.visible = not enabled and not hud._service_layer.is_empty()
 
 
 func _on_service_layer_changed(layer: String) -> void:
 	service_overlay.visible = not layer.is_empty()
-	builder.life.set_markers_visible(layer.is_empty() and not hud._scenic)
+	builder.life.set_markers_visible(layer.is_empty() and not hud._scenic and not hud.is_photo() and not decor.active)
 
 
 func _on_placement_committed(_cell: Vector2i, item: int) -> void:
@@ -200,8 +238,11 @@ func _refresh() -> void:
 	view.road_drawing = builder.mode == builder.Mode.ROAD
 	if sculpt.active and builder.mode != builder.Mode.VIEW:
 		_set_sculpt(false)
-	view.plain_view = builder.mode == builder.Mode.VIEW and not sculpt.active
-	view.sculpting = sculpt.active
+	if decor.active and builder.mode != builder.Mode.VIEW:
+		_set_decor(false)
+	view.plain_view = builder.mode == builder.Mode.VIEW and not sculpt.active and not decor.active
+	view.sculpting = sculpt.active or decor.active
+	_sync_city_extras()
 	$Ground.visible = builder.mode != builder.Mode.VIEW or sculpt.active
 	var expansion: Dictionary = CityDevelopment.expansion_plan(builder.map)
 	_plot_material.set_shader_parameter("owned_half", float(CityDevelopment.plot_size(builder.map.plot_tier)) / 2.0)
@@ -257,8 +298,10 @@ func _refresh() -> void:
 
 
 func _open_menu() -> void:
+	_set_photo(false)
 	_menu_open = true
 	_set_sculpt(false)
+	_set_decor(false)
 	if _flat_simulator_menu:
 		get_viewport().disable_3d = true
 	hud.cancel_confirmation()
@@ -299,8 +342,9 @@ func _sync_activity() -> void:
 	Audio.set_suspended(_backgrounded)
 	if active and Audio.enabled and DisplayServer.get_name() != "headless" and not $AudioStreamPlayer.playing:
 		$AudioStreamPlayer.play()
-	$AudioStreamPlayer.stream_paused = not active or not Audio.enabled
-	builder.input_enabled = active
+	$AudioStreamPlayer.stream_paused = not active or not Audio.enabled or float(settings.ambience) <= 0.001
+	# Photo mode: the camera moves freely, but taps never select or build.
+	builder.input_enabled = active and not hud.is_photo()
 	builder.simulation_enabled = active
 	view.input_enabled = active
 	builder.life.active = active
@@ -330,6 +374,22 @@ func _action(action: String) -> void:
 		return
 	if action == "terrain" or action.begins_with("sculpt_"):
 		_sculpt_action(action)
+		return
+	if action == "decor" or action.begins_with("decor_"):
+		_decor_action(action)
+		return
+	if action.begins_with("photo"):
+		_photo_action(action)
+		return
+	if action in ["settings", "settings_close", "toggle_auto_cycle", "quality_0", "quality_1"]:
+		_settings_action(action)
+		return
+	if action in ["stats", "stats_close"]:
+		if action == "stats_close" or hud.stats_visible():
+			hud.set_stats_visible(false)
+		elif _started and not _menu_open and not _backgrounded and builder.mode == builder.Mode.VIEW:
+			hud.set_stats_visible(true)
+			hud.update_stats(builder.map, builder.economy)
 		return
 	if action.begins_with("growth_"):
 		_choose_growth(action.trim_prefix("growth_"))
@@ -375,7 +435,7 @@ func _action(action: String) -> void:
 	match action:
 		"toggle_sound":
 			Audio.enabled = hud._sound_toggle.button_pressed
-			$AudioStreamPlayer.stream_paused = not Audio.enabled or not _started or _menu_open or _story_open or _backgrounded
+			$AudioStreamPlayer.stream_paused = not Audio.enabled or not _started or _menu_open or _story_open or _backgrounded or float(settings.ambience) <= 0.001
 			var preferences := ConfigFile.new()
 			preferences.load(_preferences_path())
 			preferences.set_value("audio", "enabled", Audio.enabled)
@@ -385,6 +445,7 @@ func _action(action: String) -> void:
 		"toggle_motion":
 			builder.feedback.reduced_motion = hud._motion_toggle.button_pressed
 			builder.life.reduced_motion = builder.feedback.reduced_motion
+			decor.reduced_motion = builder.feedback.reduced_motion
 			if builder.feedback.reduced_motion:
 				builder.feedback.clear_effects()
 			var preferences := ConfigFile.new()
@@ -546,6 +607,15 @@ func _notification(what: int) -> void:
 		if hud._dialog.visible:
 			hud.cancel_confirmation()
 			return
+		if hud.settings_visible():
+			_action("settings_close")
+			return
+		if hud.is_photo():
+			_set_photo(false)
+			return
+		if decor.active:
+			_set_decor(false)
+			return
 		if hud._growth_panel.visible:
 			hud.set_growth_visible(false)
 			return
@@ -564,9 +634,25 @@ func _setup_sculpt() -> void:
 	sculpt.materials = [builder.terrain.land_material, _plot_material]
 	sculpt.screen_ground = builder.screen_ground
 	view.terrain = builder.terrain
-	view.sculpt_started.connect(func(at: Vector2) -> void: sculpt.begin_stroke(builder.screen_ground(at)))
-	view.sculpt_moved.connect(func(at: Vector2) -> void: sculpt.move_stroke(builder.screen_ground(at)))
-	view.sculpt_hovered.connect(func(at: Vector2) -> void: sculpt.hover(builder.screen_ground(at)))
+	# One-finger strokes go to whichever brush is open: land or trees.
+	view.sculpt_started.connect(func(at: Vector2) -> void:
+		if decor.active:
+			decor.begin_stroke(builder.screen_ground(at))
+		else:
+			sculpt.begin_stroke(builder.screen_ground(at))
+	)
+	view.sculpt_moved.connect(func(at: Vector2) -> void:
+		if decor.active:
+			decor.move_stroke(builder.screen_ground(at))
+		else:
+			sculpt.move_stroke(builder.screen_ground(at))
+	)
+	view.sculpt_hovered.connect(func(at: Vector2) -> void:
+		if decor.active:
+			decor.hover(builder.screen_ground(at))
+		else:
+			sculpt.hover(builder.screen_ground(at))
+	)
 	view.sculpt_ended.connect(_on_sculpt_ended)
 	sculpt.state_changed.connect(_sync_sculpt)
 	hud.water_level_requested.connect(_on_water_requested)
@@ -577,6 +663,7 @@ func _set_sculpt(enabled: bool) -> void:
 		return
 	view.reset_gestures()
 	if enabled:
+		_set_decor(false)
 		builder.cancel_selection()
 		sculpt.reduced_motion = builder.feedback.reduced_motion
 		sculpt.enter()
@@ -623,6 +710,9 @@ func _sculpt_action(action: String) -> void:
 
 
 func _on_sculpt_ended(interrupted: bool) -> void:
+	if decor.active:
+		_on_decor_ended(interrupted)
+		return
 	var tool: int = sculpt.tool
 	if sculpt.end_stroke(interrupted):
 		builder._mark_dirty()
@@ -652,25 +742,334 @@ func _built_cells() -> Array[Vector2i]:
 
 
 func _sync_sculpt() -> void:
-	view.sculpting = sculpt.active
+	view.sculpting = sculpt.active or decor.active
 	hud.update_sculpt({"tool": sculpt.tool, "size": sculpt.size_index, "strength": sculpt.strength_index,
 		"undo": sculpt.undo_count if sculpt.can_undo() else 0, "water": builder.terrain.water_level,
 		"safe_water": sculpt.safe_water_limit(_built_cells())})
 
 
 ## Soft click and a light tap for every sculpt control.
-func _sculpt_feedback(sound: String, pitch: float) -> void:
+func _sculpt_feedback(_sound: String, _pitch: float) -> void:
+	# The button itself clicks (HUD press feedback); keep only the tap here.
 	CityFeedback.haptic(10)
-	Audio.play(sound, -24.0, pitch)
 
 
 ## First visit only: a coach card that fades by itself and never takes touches.
-func _show_sculpt_coach() -> void:
+func _show_sculpt_coach(hint: String = "sculpt") -> void:
 	var preferences := ConfigFile.new()
 	preferences.load(_preferences_path())
-	if bool(preferences.get_value("hints", "sculpt", false)):
+	if bool(preferences.get_value("hints", hint, false)):
 		return
 	hud.show_coach()
-	preferences.set_value("hints", "sculpt", true)
+	preferences.set_value("hints", hint, true)
 	DirAccess.make_dir_recursive_absolute(_preferences_path().get_base_dir())
 	preferences.save(_preferences_path())
+
+
+func _on_world_tapped(at: Vector2) -> void:
+	if not hud.is_photo():
+		builder.preview_at_screen(at)
+
+
+## Per-city extras that follow the map: painted decorations and the stats history.
+func _sync_city_extras() -> void:
+	var map_id: int = builder.map.get_instance_id()
+	if map_id != _decor_map_id:
+		_decor_map_id = map_id
+		decor.import_bytes(builder.map.decorations)
+		_last_cycle = builder.map.cycle_seconds
+		if builder.map.history.is_empty():
+			CityStats.record(builder.map, builder.economy)
+	elif builder.map.cycle_seconds == 0 and _last_cycle > 0:
+		# One sample per 10-second budget cycle.
+		CityStats.record(builder.map, builder.economy)
+	_last_cycle = builder.map.cycle_seconds
+	if hud.stats_visible():
+		hud.update_stats(builder.map, builder.economy)
+
+
+func _process(delta: float) -> void:
+	# Ambience follows the player's volume and the sky: quieter at night.
+	var player: AudioStreamPlayer = $AudioStreamPlayer
+	var night: float = 0.0
+	var daylight: Node = _daylight()
+	if daylight != null and daylight.has_method("night_amount"):
+		night = clampf(float(daylight.call("night_amount")), 0.0, 1.0)
+	var target: float = AMBIENCE_DB + linear_to_db(maxf(float(settings.ambience), 0.001)) + NIGHT_HUSH_DB * night
+	player.volume_db = lerpf(player.volume_db, target, 1.0 - exp(-2.0 * minf(delta, 0.1)))
+
+
+## The world branch's CityDaylight ($Daylight), when this build has one.
+func _daylight() -> Node:
+	if not is_instance_valid(_daylight_node):
+		_daylight_node = get_node_or_null("Daylight")
+	return _daylight_node
+
+
+func _sync_markers() -> void:
+	var calm: bool = not hud._scenic and not hud.is_photo() and not decor.active
+	builder.life.set_markers_visible(calm and hud._service_layer.is_empty())
+	$CityEntrance.visible = not hud._scenic and not hud.is_photo()
+
+
+# --- Trees and gardens -----------------------------------------------------------------
+
+func _setup_decor() -> void:
+	decor = CityDecorations.new()
+	add_child(decor)
+	decor.attach(builder.terrain)
+	decor.materials = [builder.terrain.land_material]
+	decor.screen_ground = builder.screen_ground
+	decor.site_ok = func(cell: Vector2i) -> bool:
+		return CityDevelopment.owns(builder.map, cell) and builder.gridmap.get_cell_item(Vector3i(cell.x, 0, cell.y)) == GridMap.INVALID_CELL_ITEM
+	decor.reduced_motion = builder.feedback.reduced_motion
+	decor.state_changed.connect(_sync_decor)
+
+
+func _set_decor(enabled: bool) -> void:
+	if decor == null or enabled == decor.active:
+		return
+	view.reset_gestures()
+	if enabled:
+		_set_sculpt(false)
+		builder.cancel_selection()
+		decor.reduced_motion = builder.feedback.reduced_motion
+		decor.enter()
+	else:
+		decor.exit()
+	hud.set_decor(enabled)
+	_refresh()
+	_sync_markers()
+	if enabled:
+		_sync_decor()
+		_show_sculpt_coach("decor")
+
+
+func _decor_action(action: String) -> void:
+	if not _started or _menu_open or _backgrounded:
+		return
+	if action == "decor":
+		if builder.mode == builder.Mode.VIEW:
+			_set_decor(not decor.active)
+		return
+	if not decor.active:
+		return
+	if action == "decor_done":
+		_set_decor(false)
+	elif action == "decor_undo":
+		if decor.undo():
+			_store_decor(true)
+			hud.show_notice("Đã hoàn tác")
+	else:
+		for prefix: String in ["decor_brush_", "decor_size_", "decor_density_"]:
+			if action.begins_with(prefix) and action.trim_prefix(prefix).is_valid_int():
+				var value: int = action.trim_prefix(prefix).to_int()
+				match prefix:
+					"decor_brush_": decor.set_brush(value)
+					"decor_size_": decor.set_size(value)
+					_: decor.set_density(value)
+				CityFeedback.haptic(10)
+
+
+func _on_decor_ended(interrupted: bool) -> void:
+	var brush: int = decor.brush
+	if decor.end_stroke(interrupted):
+		_store_decor(true)
+		hud.hide_coach()
+		Audio.play("sounds/placement-b.ogg" if brush != CityDecorations.Brush.ERASE else "sounds/removal-b.ogg", -28.0, 1.45 if brush != CityDecorations.Brush.ERASE else 1.1)
+		if decor.count() >= CityDecorations.CAP:
+			hud.show_notice("Đã đủ %d cây, hoa. Xóa bớt để trồng thêm." % CityDecorations.CAP)
+
+
+## Write the painted decorations back into the city (saved with it).
+func _store_decor(edited: bool) -> void:
+	builder.map.decorations = decor.export_bytes()
+	if edited:
+		builder._mark_dirty()
+
+
+## Something was built: decorations leave the cells it now uses.
+func _clear_built_decor() -> void:
+	if decor == null or decor.count() == 0:
+		return
+	var taken := func(cell: Vector2i) -> bool:
+		return builder.gridmap.get_cell_item(Vector3i(cell.x, 0, cell.y)) != GridMap.INVALID_CELL_ITEM
+	if decor.clear_cells(taken) > 0:
+		_store_decor(false)
+
+
+func _sync_decor() -> void:
+	view.sculpting = sculpt.active or decor.active
+	hud.update_decor({"brush": decor.brush, "size": decor.size_index, "density": decor.density_index,
+		"undo": decor.undo_count, "count": decor.count()})
+
+
+# --- Photo mode ------------------------------------------------------------------------
+
+func _photo_action(action: String) -> void:
+	match action:
+		"photo": _set_photo(not hud.is_photo())
+		"photo_exit": _set_photo(false)
+		"photo_capture":
+			if hud.is_photo():
+				_capture_photo()
+		_:
+			if action.begins_with("photo_weather_") and hud.is_photo():
+				var kind: String = action.trim_prefix("photo_weather_")
+				var daylight: Node = _daylight()
+				if daylight != null and kind in ["clear", "cloudy", "rain"] and daylight.has_method("set_weather"):
+					daylight.call("set_weather", kind)
+					hud.set_photo_weather(kind)
+
+
+func _set_photo(enabled: bool) -> void:
+	if enabled == hud.is_photo():
+		return
+	if enabled:
+		if not _started or _menu_open or _backgrounded or _story_open or builder.mode != builder.Mode.VIEW:
+			return
+		_set_sculpt(false)
+		_set_decor(false)
+		builder.cancel_selection()
+		_photo_camera = {"position": view.camera_position, "rotation": view.camera_rotation, "zoom": view.zoom}
+		var sky: Dictionary = {}
+		var daylight: Node = _daylight()
+		_photo_sky.clear()
+		if daylight != null and "hour" in daylight and "auto_cycle" in daylight:
+			_photo_sky = {"hour": float(daylight.get("hour")), "auto_cycle": bool(daylight.get("auto_cycle")), "weather": str(daylight.get("weather"))}
+			daylight.set("auto_cycle", false)
+			sky = {"hour": _photo_sky.hour, "weather": _photo_sky.weather}
+		view.photo_mode = true
+		hud.set_photo(true, sky)
+	else:
+		hud.set_photo(false)
+		view.photo_mode = false
+		if not _photo_camera.is_empty():
+			view.stop_motion()
+			view.camera_position = _photo_camera.position
+			view.camera_rotation = _photo_camera.rotation
+			view.set_zoom(float(_photo_camera.zoom))
+			_photo_camera.clear()
+		var daylight: Node = _daylight()
+		if daylight != null and not _photo_sky.is_empty():
+			if daylight.has_method("set_weather"):
+				daylight.call("set_weather", str(_photo_sky.weather))
+			if daylight.has_method("set_hour"):
+				daylight.call("set_hour", float(_photo_sky.hour))
+			daylight.set("auto_cycle", bool(_photo_sky.auto_cycle))
+		_photo_sky.clear()
+	view.reset_gestures()
+	_sync_activity()
+	_sync_markers()
+	CityFeedback.haptic(10)
+
+
+func _on_photo_hour(hour: float) -> void:
+	var daylight: Node = _daylight()
+	if hud.is_photo() and daylight != null and daylight.has_method("set_hour"):
+		daylight.call("set_hour", clampf(hour, 0.0, 24.0))
+
+
+## Photos go next to the saves: <save dir>/photos/thanh-pho-YYYYMMDD-HHMMSS.png.
+func photo_directory() -> String:
+	return _slots.path_for("campaign").get_base_dir().path_join("photos")
+
+
+func _capture_photo() -> void:
+	hud.set_photo_controls(false)
+	var image: Image = null
+	if DisplayServer.get_name() != "headless":
+		# Two drawn frames: the controls are gone from the picture.
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		image = get_viewport().get_texture().get_image()
+	var saved: String = ""
+	if image != null and not image.is_empty():
+		DirAccess.make_dir_recursive_absolute(photo_directory())
+		var stamp: Dictionary = Time.get_datetime_dict_from_system()
+		var path: String = photo_directory().path_join("thanh-pho-%04d%02d%02d-%02d%02d%02d.png" % [stamp.year, stamp.month, stamp.day, stamp.hour, stamp.minute, stamp.second])
+		if image.save_png(path) == OK:
+			saved = path
+	hud.set_photo_controls(true)
+	if saved.is_empty():
+		hud.show_notice("Chưa chụp được ảnh. Hãy thử lại.")
+		return
+	hud.flash()
+	Audio.play("sounds/rotate.ogg", -18.0, 1.5)
+	CityFeedback.haptic(20)
+	hud.show_notice("Đã lưu ảnh vào thư mục Ảnh của trò chơi")
+
+
+# --- Settings --------------------------------------------------------------------------
+
+func _load_settings(preferences: ConfigFile) -> void:
+	var auto: Variant = preferences.get_value("display", "auto_cycle", true)
+	settings.auto_cycle = auto if auto is bool else true
+	for key: String in ["effects", "ambience"]:
+		var amount: Variant = preferences.get_value("audio", key + "_volume", 1.0)
+		settings[key] = clampf(float(amount), 0.0, 1.0) if (amount is float or amount is int) else 1.0
+	var quality: Variant = preferences.get_value("graphics", "quality", QUALITY_NAMES[0])
+	settings.quality = maxi(0, QUALITY_NAMES.find(str(quality)))
+
+
+func _save_settings() -> void:
+	var preferences := ConfigFile.new()
+	preferences.load(_preferences_path())
+	preferences.set_value("display", "auto_cycle", bool(settings.auto_cycle))
+	preferences.set_value("audio", "effects_volume", snappedf(float(settings.effects), 0.01))
+	preferences.set_value("audio", "ambience_volume", snappedf(float(settings.ambience), 0.01))
+	preferences.set_value("graphics", "quality", QUALITY_NAMES[int(settings.quality)])
+	DirAccess.make_dir_recursive_absolute(_preferences_path().get_base_dir())
+	if preferences.save(_preferences_path()) != OK:
+		hud.show_notice("Chưa lưu được cài đặt.")
+
+
+## Push settings into audio, renderer, sky and HUD.
+func _apply_settings() -> void:
+	Audio.effects_volume = float(settings.effects)
+	var saver: bool = int(settings.quality) == 1
+	if not _flat_simulator_menu:
+		# "Tiết kiệm pin": no shadows, no MSAA, a lighter 3D resolution and 30 fps.
+		$Sun.shadow_enabled = not saver
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED if saver else _default_msaa
+		get_viewport().scaling_3d_scale = 0.8 if saver else 1.0
+		Engine.max_fps = 30 if saver else 0
+	decor.shadows = not saver
+	var daylight: Node = _daylight()
+	if daylight != null and "auto_cycle" in daylight and not hud.is_photo():
+		daylight.set("auto_cycle", bool(settings.auto_cycle))
+	if is_node_ready() or hud.is_node_ready():
+		hud.sync_settings({"auto_cycle": settings.auto_cycle, "effects": settings.effects, "ambience": settings.ambience,
+			"quality": settings.quality, "daylight": daylight != null})
+	if is_node_ready():
+		_sync_activity()
+
+
+func _settings_action(action: String) -> void:
+	match action:
+		"settings":
+			_apply_settings()
+			hud.set_settings_visible(true)
+		"settings_close":
+			hud.set_settings_visible(false)
+		"toggle_auto_cycle":
+			settings.auto_cycle = hud._auto_cycle_toggle.button_pressed
+			_apply_settings()
+			_save_settings()
+		"quality_0", "quality_1":
+			settings.quality = int(action.trim_prefix("quality_"))
+			_apply_settings()
+			_save_settings()
+
+
+func _on_volume(channel: String, amount: float, committed: bool) -> void:
+	if not channel in ["effects", "ambience"]:
+		return
+	settings[channel] = clampf(amount, 0.0, 1.0)
+	Audio.effects_volume = float(settings.effects)
+	if channel == "ambience" and _started:
+		$AudioStreamPlayer.stream_paused = not Audio.enabled or not _started or _menu_open or _story_open or _backgrounded or float(settings.ambience) <= 0.001
+	if committed:
+		_save_settings()
+		if channel == "effects":
+			Audio.ui_click()

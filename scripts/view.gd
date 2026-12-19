@@ -31,6 +31,11 @@ const MAX_PITCH: float = -35.0
 const TILT_SPEED: float = 0.16
 ## Right mouse button pans while sculpting (Mac preview).
 const PAN_POINTER: int = -3
+## Photo mode frees the camera: lower toward the horizon, closer in, a little further out.
+const PHOTO_MIN_PITCH: float = -82.0
+const PHOTO_MAX_PITCH: float = -9.0
+const PHOTO_MIN_ZOOM: float = 9.0
+const PHOTO_PAN_LIMIT: float = 22.0
 var camera_position: Vector3 = Vector3.ZERO
 var camera_rotation: Vector3 = Vector3.ZERO
 var zoom: float = 42.0
@@ -43,6 +48,14 @@ var plain_view: bool = true
 var sculpting: bool = false
 ## Land under the camera (null: flat ground at y = 0).
 var terrain: CityTerrain
+## Photo mode: wider tilt, zoom and pan. Leaving it eases the camera back into range.
+var photo_mode: bool = false:
+	set(value):
+		photo_mode = value
+		if not value:
+			camera_rotation.x = clampf(camera_rotation.x, MIN_PITCH, MAX_PITCH)
+			set_zoom(zoom)
+			_clamp_pan()
 var _drawing_pointer: int = -2
 var _touches_down: Dictionary = {}
 var _glide := Vector3.ZERO
@@ -161,7 +174,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion:
 		if Input.is_action_pressed("camera_rotate"):
 			camera_rotation.y -= event.relative.x * 0.2
-			camera_rotation.x = clampf(camera_rotation.x - event.relative.y * TILT_SPEED, MIN_PITCH, MAX_PITCH)
+			camera_rotation.x = clampf(camera_rotation.x - event.relative.y * TILT_SPEED, _min_pitch(), _max_pitch())
 		else:
 			_drag_pointer(-1, event.position)
 			_drag_pointer(PAN_POINTER, event.position)
@@ -172,7 +185,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func set_zoom(value: float) -> void:
-	zoom = clampf(value, MIN_ZOOM, MAX_ZOOM)
+	zoom = clampf(value, PHOTO_MIN_ZOOM if photo_mode else MIN_ZOOM, MAX_ZOOM)
 
 
 func rotate_camera() -> void:
@@ -181,7 +194,15 @@ func rotate_camera() -> void:
 
 ## Tilt toward a top-down view (positive) or toward the horizon (negative), in degrees.
 func tilt_camera(degrees: float) -> void:
-	camera_rotation.x = clampf(camera_rotation.x - degrees, MIN_PITCH, MAX_PITCH)
+	camera_rotation.x = clampf(camera_rotation.x - degrees, _min_pitch(), _max_pitch())
+
+
+func _min_pitch() -> float:
+	return PHOTO_MIN_PITCH if photo_mode else MIN_PITCH
+
+
+func _max_pitch() -> float:
+	return PHOTO_MAX_PITCH if photo_mode else MAX_PITCH
 
 
 func center_camera() -> void:
@@ -225,8 +246,9 @@ func frame_cells(cells: Array[Vector3i], immediate: bool = false) -> void:
 
 
 func _clamp_pan() -> void:
-	camera_position.x = clampf(camera_position.x, -PAN_LIMIT, PAN_LIMIT)
-	camera_position.z = clampf(camera_position.z, -PAN_LIMIT, PAN_LIMIT)
+	var limit: float = PHOTO_PAN_LIMIT if photo_mode else PAN_LIMIT
+	camera_position.x = clampf(camera_position.x, -limit, limit)
+	camera_position.z = clampf(camera_position.z, -limit, limit)
 
 
 func focus_cell(cell: Vector2i, immediate: bool = false) -> void:

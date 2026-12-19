@@ -17,6 +17,10 @@ var enabled: bool = true:
 		if not value:
 			clear()
 var suspended: bool = false
+## Player volume for one-shot effects (0–1), from the settings panel.
+var effects_volume: float = 1.0:
+	set(value):
+		effects_volume = clampf(value, 0.0, 1.0)
 var available: Array[AudioStreamPlayer] = []
 var queue: Array[Dictionary] = []
 var _players: Array[AudioStreamPlayer] = []
@@ -39,13 +43,18 @@ func _on_stream_finished(player: AudioStreamPlayer) -> void:
 
 
 func play(sound_path: String, volume_db: float = -10.0, pitch: float = 0.0) -> void:
-	if not enabled or suspended or DisplayServer.get_name() == "headless" or queue.size() >= MAX_QUEUE:
+	if not enabled or suspended or effects_volume <= 0.001 or DisplayServer.get_name() == "headless" or queue.size() >= MAX_QUEUE:
 		return
 	var sounds: PackedStringArray = sound_path.split(",")
 	var chosen: String = "res://" + sounds[randi() % sounds.size()].strip_edges()
 	if not ResourceLoader.exists(chosen):
 		return
-	queue.append({"path": chosen, "volume": volume_db, "pitch": pitch if pitch > 0.0 else randf_range(0.9, 1.1)})
+	queue.append({"path": chosen, "volume": volume_db + linear_to_db(effects_volume), "pitch": pitch if pitch > 0.0 else randf_range(0.9, 1.1)})
+
+
+## Soft UI tap: the placement sound pitched up and kept very quiet.
+func ui_click(pitch: float = 1.0) -> void:
+	play("sounds/placement-c.ogg", -31.0, 1.75 * pitch)
 
 
 func cue(event: String) -> void:

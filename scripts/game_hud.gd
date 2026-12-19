@@ -8,6 +8,10 @@ signal service_layer_changed(layer: String)
 signal confirmation_changed(enabled: bool)
 ## Water slider: `committed` is false while dragging (live preview), true on release.
 signal water_level_requested(value: float, committed: bool)
+## Photo mode time-of-day slider (hours, 0–24).
+signal photo_hour_requested(hour: float)
+## Settings sliders: channel "effects" or "ambience", value 0–1; `committed` on release.
+signal volume_requested(channel: String, value: float, committed: bool)
 
 const PREVIEW = preload("res://scripts/structure_preview.gd")
 const NAMES: Dictionary = {
@@ -149,6 +153,54 @@ var _coach: PanelContainer
 var _sculpt_slide: float = 1.0
 var _sculpt_tween: Tween
 var _coach_tween: Tween
+var _coach_title: Label
+var _coach_badge: PanelContainer
+## QA only: lay the HUD out inside iPhone landscape insets (as `--simulate-notch`).
+var simulate_notch: bool = false
+var _toast_queue: Array[String] = []
+var _toast_repeat: int = 1
+var _toast_message: String = ""
+var _toast_advancing: bool = false
+var _decorating: bool = false
+var _decor_layer: Control
+var _decor_bar: PanelContainer
+var _decor_card: PanelContainer
+var _decor_brushes: Array[Button] = []
+var _decor_sizes: Array[Button] = []
+var _decor_densities: Array[Button] = []
+var _decor_size_box: VBoxContainer
+var _decor_undo: Button
+var _decor_undo_count: Label
+var _decor_undo_badge: PanelContainer
+var _decor_count: Label
+var _decor_slide: float = 1.0
+var _decor_tween: Tween
+var _stats_panel: PanelContainer
+var _stats_values: Array[Label] = []
+var _stats_charts: Array[CityStats.Chart] = []
+var _stats_need: Label
+var _stats_rows: Array[Dictionary] = []
+var _stats_budget: Label
+var _stats_note: Label
+var _photo: bool = false
+var _photo_layer: Control
+var _photo_bar: PanelContainer
+var _photo_sky: HBoxContainer
+var _photo_hour: HSlider
+var _photo_time: Label
+var _photo_weather: Dictionary[String, Button] = {}
+var _photo_hint: PanelContainer
+var _photo_tween: Tween
+var _flash: ColorRect
+var _settings_overlay: PanelContainer
+var _settings_card: PanelContainer
+var _auto_cycle_toggle: CheckButton
+var _effects_slider: HSlider
+var _ambience_slider: HSlider
+var _effects_value: Label
+var _ambience_value: Label
+var _quality_buttons: Array[Button] = []
+var _auto_cycle_note: Label
 
 
 ## Circular objective progress drawn in place of a flat bar.
@@ -201,6 +253,8 @@ func _ready() -> void:
 	_build_service_panel()
 	_build_project_panel()
 	_build_sculpt()
+	_build_decor()
+	_build_stats()
 	_growth_panel = CityGrowthPanel.new()
 	_growth_panel.names = NAMES
 	_growth_panel.choice_requested.connect(func(kind: String) -> void: action_requested.emit("growth_" + kind))
@@ -217,6 +271,8 @@ func _ready() -> void:
 	_build_toast()
 	_build_menu()
 	_build_story()
+	_build_photo()
+	_build_settings()
 	_dialog = ConfirmationDialog.new()
 	_dialog.theme = _root.theme
 	_dialog.title = "Xác nhận"
@@ -244,6 +300,9 @@ func _ready() -> void:
 	add_child(_dialog)
 	get_viewport().size_changed.connect(_layout_safe_area)
 	_layout_safe_area()
+	_polish(_root)
+	for panel: Control in [_metrics_panel, _service_panel, _project_panel, _growth_panel, _catalog_panel, _context, _stats_panel, _dock_panel, _settings_card]:
+		_reveal_on_show(panel)
 
 
 func initialize(catalog: Array[Structure]) -> void:
@@ -291,6 +350,7 @@ func initialize(catalog: Array[Structure]) -> void:
 		_price_chips.append(chip)
 		_lock_icons.append(lock)
 		button.pressed.connect(_choose_structure.bind(i))
+		_press_feedback(button)
 		_catalog_row.add_child(button)
 		_previews.append(preview)
 		_buttons.append(button)
@@ -452,6 +512,7 @@ func show_sale_preview(index: int) -> void:
 
 
 func show_menu(in_game: bool, active_mode: String, available: Dictionary) -> void:
+	set_stats_visible(false)
 	set_project_visible(false)
 	set_service_layer("")
 	set_scenic(false)
@@ -494,12 +555,37 @@ func hide_menu() -> void:
 	_safe.modulate.a = 1.0
 
 
+## One toast at a time, never stacked: a repeat of the showing message counts up
+## ("×2"), others wait in a short queue and the current one steps aside sooner.
 func show_notice(message: String) -> void:
+	if message.is_empty():
+		return
+	if _toast.visible and message == _toast_message:
+		_toast_repeat += 1
+		_toast_label.text = "%s  ×%d" % [message, _toast_repeat]
+		_toast_timer.start(2.6)
+		return
+	if _toast.visible and _toast_timer.time_left > 0.0:
+		if not _toast_queue.has(message) and message != _toast_message:
+			_toast_queue.append(message)
+			if _toast_queue.size() > 3:
+				_toast_queue.pop_front()
+		_toast_timer.start(minf(_toast_timer.time_left, 1.1))
+		return
+	_present_toast(message)
+
+
+func _present_toast(message: String) -> void:
+	_toast_message = message
+	_toast_repeat = 1
 	_toast_label.text = message
+	_toast_advancing = true
 	_toast.show()
+	_toast_advancing = false
 	if _toast_tween != null:
 		_toast_tween.kill()
 	_toast.modulate.a = 1.0
+	_toast.scale = Vector2.ONE
 	_toast.pivot_offset = _toast.size / 2.0
 	if not _reduced_motion():
 		_toast.modulate.a = 0.0
@@ -507,18 +593,27 @@ func show_notice(message: String) -> void:
 		_toast_tween = _toast.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_toast_tween.tween_property(_toast, "modulate:a", 1.0, 0.16)
 		_toast_tween.tween_property(_toast, "scale", Vector2.ONE, 0.22)
-	_toast_timer.start(2.6)
+	_toast_timer.start(2.6 if _toast_queue.is_empty() else 1.6)
 
 
 func _fade_toast() -> void:
 	if _reduced_motion() or not _toast.visible:
-		_toast.hide()
+		_next_toast()
 		return
 	if _toast_tween != null:
 		_toast_tween.kill()
 	_toast_tween = _toast.create_tween()
 	_toast_tween.tween_property(_toast, "modulate:a", 0.0, 0.2)
-	_toast_tween.tween_callback(_toast.hide)
+	_toast_tween.tween_callback(_next_toast)
+
+
+func _next_toast() -> void:
+	_toast_advancing = true
+	_toast.hide()
+	_toast_advancing = false
+	_toast_message = ""
+	if not _toast_queue.is_empty():
+		_present_toast(_toast_queue.pop_front())
 
 
 func _reduced_motion() -> bool:
@@ -541,6 +636,7 @@ func open_category(category: int) -> void:
 	set_project_visible(false)
 	set_service_layer("")
 	set_scenic(false)
+	set_stats_visible(false)
 	_metrics_panel.hide()
 	_active_category = clampi(category, 0, CATEGORIES.size() - 1)
 	_catalog_open = true
@@ -591,7 +687,7 @@ func _size_mission() -> void:
 		return
 	_mission_button.custom_minimum_size.y = 84
 	_mission_button.size.y = 84
-	_mission_button.visible = _mode == 0 and not _sculpting and not _catalog_open and not _scenic and not _metrics_panel.visible and not _context.visible and _service_layer.is_empty() and not _project_panel.visible and (_growth_panel == null or not _growth_panel.visible)
+	_mission_button.visible = _mode == 0 and not _sculpting and not _decorating and not _photo and not stats_visible() and not _catalog_open and not _scenic and not _metrics_panel.visible and not _context.visible and _service_layer.is_empty() and not _project_panel.visible and (_growth_panel == null or not _growth_panel.visible)
 	_sync_dock()
 
 
@@ -600,15 +696,17 @@ func _sync_dock() -> void:
 		return
 	_dock_buttons["services"].theme_type_variation = "DockActive" if not _service_layer.is_empty() else "DockButton"
 	_dock_buttons["neighborhood"].theme_type_variation = "DockActive" if _project_panel != null and _project_panel.visible else "DockButton"
+	_dock_buttons["stats"].theme_type_variation = "DockActive" if stats_visible() else "DockButton"
 
 
 func _sync_toolbar() -> void:
 	if _dock_panel != null:
-		_dock_panel.visible = not _sculpting and not _catalog_open and not _context.visible and (_growth_panel == null or not _growth_panel.visible)
+		_dock_panel.visible = not _sculpting and not _decorating and not _photo and not stats_visible() and not _catalog_open and not _context.visible and (_growth_panel == null or not _growth_panel.visible)
 	_size_mission()
 
 
 func _toggle_details() -> void:
+	set_stats_visible(false)
 	set_growth_visible(false)
 	set_project_visible(false)
 	set_service_layer("")
@@ -622,6 +720,7 @@ func _hide_details() -> void:
 
 
 func set_scenic(enabled: bool) -> void:
+	set_stats_visible(false)
 	set_growth_visible(false)
 	set_project_visible(false)
 	set_service_layer("")
@@ -679,6 +778,7 @@ func _build_header() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
+	top.add_child(_round_action("gear", "settings", "Cài đặt"))
 	top.add_child(_round_action("menu", "menu", "Menu"))
 	_metrics_panel = PanelContainer.new()
 	_metrics_panel.name = "CityDetails"
@@ -864,9 +964,14 @@ func _build_bottom() -> void:
 	tools.add_child(_dock_buttons["neighborhood"])
 	_dock_buttons["terrain"] = _tile(_action_button("Địa hình", "terrain", "terrain", "DockButton"))
 	tools.add_child(_dock_buttons["terrain"])
-	var scenic_button: Button = _tile(HUDTheme.button("Ngắm phố", "eye", "DockButton"))
-	scenic_button.pressed.connect(set_scenic.bind(true))
-	tools.add_child(scenic_button)
+	_dock_buttons["decor"] = _tile(_action_button("Cây cối", "decor", "tree", "DockButton"))
+	tools.add_child(_dock_buttons["decor"])
+	_dock_buttons["stats"] = _tile(_action_button("Thống kê", "stats", "chart", "DockButton"))
+	tools.add_child(_dock_buttons["stats"])
+	_dock_buttons["photo"] = _tile(_action_button("Chụp ảnh", "photo", "camera", "DockButton"))
+	tools.add_child(_dock_buttons["photo"])
+	for id: String in _dock_buttons:
+		_dock_buttons[id].custom_minimum_size.x = 112
 
 
 ## Icon above a short caption: compact, thumb-sized tool button.
@@ -1035,6 +1140,7 @@ func set_service_layer(layer: String) -> void:
 	for id: String in _service_buttons:
 		_service_buttons[id].set_pressed_no_signal(id == layer)
 	if not layer.is_empty():
+		set_stats_visible(false)
 		set_project_visible(false)
 		_metrics_panel.hide()
 		close_catalog()
@@ -1076,6 +1182,7 @@ func set_project_visible(enabled: bool) -> void:
 		return
 	_project_panel.visible = enabled
 	if enabled:
+		set_stats_visible(false)
 		set_service_layer("")
 		_metrics_panel.hide()
 		close_catalog()
@@ -1098,6 +1205,7 @@ func update_neighborhood(project: Dictionary) -> void:
 
 func show_growth(options: Array[Dictionary]) -> void:
 	set_scenic(false)
+	set_stats_visible(false)
 	close_catalog()
 	_growth_panel.update_options(options)
 	_growth_panel.show()
@@ -1142,6 +1250,12 @@ func _build_toast() -> void:
 	add_child(_toast_timer)
 	_toast_label.resized.connect(_place_toast)
 	_toast.resized.connect(_place_toast)
+	# Hidden from outside (story, scenic, reviews): drop what was waiting too.
+	_toast.visibility_changed.connect(func() -> void:
+		if not _toast.visible and not _toast_advancing:
+			_toast_queue.clear()
+			_toast_message = ""
+	)
 
 
 func _place_toast() -> void:
@@ -1202,24 +1316,16 @@ func _build_menu() -> void:
 	_menu_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_menu_subtitle.custom_minimum_size = Vector2(796, 0)
 	left.add_child(_menu_subtitle)
-	var settings := HBoxContainer.new()
-	settings.add_theme_constant_override("separation", 14)
+	var settings: Button = _action_button("Cài đặt · âm thanh, đồ họa, chuyển động", "settings", "gear")
+	settings.custom_minimum_size.y = 84
+	settings.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	settings.add_theme_font_size_override("font_size", 25)
 	left.add_child(settings)
-	_motion_toggle = CheckButton.new()
-	_motion_toggle.text = "Giảm chuyển động"
-	_motion_toggle.custom_minimum_size.y = 84
-	_motion_toggle.add_theme_font_size_override("font_size", 26)
-	_motion_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_motion_toggle.toggled.connect(func(_enabled: bool) -> void: action_requested.emit("toggle_motion"))
-	settings.add_child(_motion_toggle)
-	_sound_toggle = CheckButton.new()
-	_sound_toggle.text = "Âm thanh"
-	_sound_toggle.custom_minimum_size.y = 84
-	_sound_toggle.add_theme_font_size_override("font_size", 26)
-	_sound_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_motion_toggle = _setting_toggle("Giảm chuyển động", "toggle_motion")
+	_sound_toggle = _setting_toggle("Âm thanh", "toggle_sound")
 	_sound_toggle.button_pressed = true
-	_sound_toggle.toggled.connect(func(_enabled: bool) -> void: action_requested.emit("toggle_sound"))
-	settings.add_child(_sound_toggle)
+	_auto_cycle_toggle = _setting_toggle("Tự động ngày đêm", "toggle_auto_cycle")
+	_auto_cycle_toggle.button_pressed = true
 	var right := VBoxContainer.new()
 	right.custom_minimum_size.x = 350
 	right.add_theme_constant_override("separation", 10)
@@ -1327,6 +1433,7 @@ func set_placement_advice(message: String) -> void:
 
 func show_story(story: Dictionary) -> void:
 	set_scenic(false)
+	set_stats_visible(false)
 	_metrics_panel.hide()
 	_story_id = str(story.id)
 	_story_caption.text = str(story.eyebrow)
@@ -1478,7 +1585,7 @@ func _layout_safe_area() -> void:
 		if display.x > 0.0 and display.y > 0.0 and safe.has_area():
 			minimum = safe.position / display * size + Vector2(16, 10)
 			maximum = safe.end / display * size - Vector2(16, 10)
-	elif OS.get_cmdline_user_args().has("--simulate-notch"):
+	elif simulate_notch or OS.get_cmdline_user_args().has("--simulate-notch"):
 		# Visual QA only: iPhone landscape insets (47 pt sides, 21 pt home indicator).
 		var points: float = size.y / 390.0
 		minimum = Vector2(47.0 * points + 16.0, 10.0)
@@ -1489,6 +1596,7 @@ func _layout_safe_area() -> void:
 		_catalog_panel.custom_minimum_size.x = clampf(_safe.size.x - 200.0, 700.0, 1200.0)
 	_place_toast()
 	_place_sculpt()
+	_place_sheets()
 
 
 func _number(value: int) -> String:
@@ -1698,14 +1806,16 @@ func _build_coach() -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 12)
 	_coach.add_child(row)
-	row.add_child(HUDTheme.badge("terrain", 48, HUDTheme.GREEN))
+	_coach_badge = HUDTheme.badge("terrain", 48, HUDTheme.GREEN)
+	row.add_child(_coach_badge)
 	var lines := VBoxContainer.new()
 	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lines.add_theme_constant_override("separation", 0)
 	row.add_child(lines)
-	lines.add_child(HUDTheme.heading("Một ngón kéo để nặn đất", 23, HUDTheme.SURFACE))
+	_coach_title = HUDTheme.heading("Một ngón kéo để nặn đất", 23, HUDTheme.SURFACE)
+	lines.add_child(_coach_title)
 	lines.add_child(HUDTheme.label("Hai ngón: kéo, thu phóng, xoay · Vuốt lên/xuống để nghiêng", 21, Color(HUDTheme.SURFACE, 0.82)))
-	_sculpt_layer.add_child(_coach)
+	_safe.add_child(_coach)
 	_coach.resized.connect(_place_sculpt)
 	_coach.hide()
 
@@ -1717,10 +1827,11 @@ func set_sculpt(enabled: bool) -> void:
 	if enabled:
 		close_catalog()
 		_hide_details()
+		set_stats_visible(false)
 		set_service_layer("")
 		set_project_visible(false)
 		set_growth_visible(false)
-	_land.visible = not enabled
+	_land.visible = not enabled and not _decorating
 	_sync_toolbar()
 	if _sculpt_tween != null:
 		_sculpt_tween.kill()
@@ -1792,6 +1903,8 @@ static func _metres(value: float) -> String:
 func show_coach() -> void:
 	if _coach_tween != null:
 		_coach_tween.kill()
+	_coach_title.text = "Một ngón vẽ cây và hoa" if _decorating else "Một ngón kéo để nặn đất"
+	(_coach_badge.get_child(0).get_child(0) as TextureRect).texture = load("res://sprites/ui/%s.svg" % ("tree" if _decorating else "terrain")) as Texture2D
 	_coach.show()
 	_coach.modulate.a = 0.0 if not _reduced_motion() else 1.0
 	_place_sculpt()
@@ -1818,29 +1931,38 @@ func hide_coach() -> void:
 func _place_sculpt() -> void:
 	if _sculpt_layer == null:
 		return
-	var area: Vector2 = _sculpt_layer.size
-	var slide: float = _sculpt_slide
-	_sculpt_bar.size = _sculpt_bar.get_combined_minimum_size()
-	var bar: Vector2 = _sculpt_bar.size
-	_sculpt_bar.position = Vector2(roundf((area.x - bar.x) / 2.0), area.y - bar.y + slide * (bar.y + 40.0))
-	_sculpt_bar.modulate.a = clampf(1.0 - slide * 1.4, 0.0, 1.0)
-	_sculpt_card.size = _sculpt_card.get_combined_minimum_size()
-	var card: Vector2 = _sculpt_card.size
-	var top: float = maxf(96.0, area.y - bar.y - 14.0 - card.y)
-	_sculpt_card.position = Vector2(-slide * (card.x + 40.0), top)
-	_sculpt_card.modulate.a = clampf(1.0 - slide * 1.4, 0.0, 1.0)
+	_place_brush_layer(_sculpt_layer, _sculpt_bar, _sculpt_card, _sculpt_slide)
+	if _decor_layer != null:
+		_place_brush_layer(_decor_layer, _decor_bar, _decor_card, _decor_slide)
 	_coach.size = _coach.get_combined_minimum_size()
-	_coach.position = Vector2(roundf((area.x - _coach.size.x) / 2.0), 100.0)
+	_coach.position = Vector2(roundf((_safe.size.x - _coach.size.x) / 2.0), 100.0)
 
 
-## Buttons sink a little under the finger and spring back.
+## Tool bar centred at the bottom, options card at the left above it; both slide in.
+func _place_brush_layer(layer: Control, bar: PanelContainer, card: PanelContainer, slide: float) -> void:
+	var area: Vector2 = layer.size
+	bar.size = bar.get_combined_minimum_size()
+	var bar_size: Vector2 = bar.size
+	bar.position = Vector2(roundf((area.x - bar_size.x) / 2.0), area.y - bar_size.y + slide * (bar_size.y + 40.0))
+	bar.modulate.a = clampf(1.0 - slide * 1.4, 0.0, 1.0)
+	card.size = card.get_combined_minimum_size()
+	var card_size: Vector2 = card.size
+	var top: float = maxf(96.0, area.y - bar_size.y - 14.0 - card_size.y)
+	card.position = Vector2(-slide * (card_size.x + 40.0), top)
+	card.modulate.a = clampf(1.0 - slide * 1.4, 0.0, 1.0)
+
+
+## Buttons sink a little under the finger, spring back and click softly.
 func _press_feedback(button: Button) -> void:
+	if button.has_meta("press_feedback"):
+		return
+	button.set_meta("press_feedback", true)
 	button.resized.connect(func() -> void: button.pivot_offset = button.size / 2.0)
 	button.button_down.connect(func() -> void:
 		if _reduced_motion():
 			return
 		button.pivot_offset = button.size / 2.0
-		create_tween().tween_property(button, "scale", Vector2(0.92, 0.92), 0.06)
+		create_tween().tween_property(button, "scale", Vector2(0.93, 0.93), 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	)
 	button.button_up.connect(func() -> void:
 		if _reduced_motion():
@@ -1848,3 +1970,657 @@ func _press_feedback(button: Button) -> void:
 			return
 		create_tween().tween_property(button, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	)
+	button.pressed.connect(func() -> void: Audio.ui_click(1.0 if button.theme_type_variation != "PrimaryButton" else 0.85))
+
+
+## Every button in a subtree gets the same press feel.
+func _polish(node: Node) -> void:
+	if node is Button:
+		_press_feedback(node)
+	for child: Node in node.get_children():
+		_polish(child)
+
+
+## Panels ease in when they appear: a quick fade with a slight grow from 96%.
+func _reveal_on_show(panel: Control) -> void:
+	panel.visibility_changed.connect(func() -> void:
+		if not panel.is_visible_in_tree() or _reduced_motion():
+			panel.modulate.a = 1.0
+			panel.scale = Vector2.ONE
+			return
+		panel.pivot_offset = Vector2(panel.size.x / 2.0, panel.size.y)
+		panel.modulate.a = 0.0
+		panel.scale = Vector2(0.96, 0.96)
+		var tween: Tween = panel.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tween.tween_property(panel, "modulate:a", 1.0, 0.18)
+		tween.tween_property(panel, "scale", Vector2.ONE, 0.24)
+	)
+
+
+func _setting_toggle(text: String, action: String) -> CheckButton:
+	var toggle := CheckButton.new()
+	toggle.text = text
+	toggle.custom_minimum_size = Vector2(0, 84)
+	toggle.add_theme_font_size_override("font_size", 25)
+	toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	toggle.toggled.connect(func(_enabled: bool) -> void: action_requested.emit(action))
+	return toggle
+
+
+## Green underline on the chosen tool of a brush bar.
+func _active_marker(button: Button) -> void:
+	var marker := Panel.new()
+	marker.name = "Active"
+	marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marker.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.GREEN, 3, 0, false))
+	marker.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	marker.offset_left = -16
+	marker.offset_right = 16
+	marker.offset_top = 3
+	marker.offset_bottom = 8
+	marker.hide()
+	button.add_child(marker)
+
+
+func _divider() -> HBoxContainer:
+	var box := HBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 4)
+	var line := ColorRect.new()
+	line.color = HUDTheme.LINE
+	line.custom_minimum_size = Vector2(2, 56)
+	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(Control.new())
+	box.add_child(line)
+	box.add_child(Control.new())
+	for child: Control in box.get_children():
+		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return box
+
+
+static func _slider_look(slider: Range, tint: Color) -> void:
+	var track: StyleBoxFlat = HUDTheme.panel(Color("e3dccb"), 8, 0, false)
+	track.content_margin_top = 7
+	track.content_margin_bottom = 7
+	var filled: StyleBoxFlat = HUDTheme.panel(tint, 8, 0, false)
+	filled.content_margin_top = 7
+	filled.content_margin_bottom = 7
+	slider.add_theme_stylebox_override("slider", track)
+	slider.add_theme_stylebox_override("grabber_area", filled)
+	slider.add_theme_stylebox_override("grabber_area_highlight", filled)
+	var grab := load("res://sprites/ui/slider_knob.svg") as Texture2D
+	for icon: String in ["grabber", "grabber_highlight", "grabber_disabled"]:
+		slider.add_theme_icon_override(icon, grab)
+
+
+# --- Trees and gardens (Cây cối) ------------------------------------------------------
+
+func _build_decor() -> void:
+	_decor_layer = Control.new()
+	_decor_layer.name = "Decor"
+	_decor_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_decor_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_safe.add_child(_decor_layer)
+	_decor_layer.resized.connect(_place_sculpt)
+	_decor_bar = PanelContainer.new()
+	_decor_bar.name = "DecorBar"
+	_decor_bar.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.SURFACE, 30, 6))
+	_decor_layer.add_child(_decor_bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 2)
+	_decor_bar.add_child(row)
+	for i: int in range(CityDecorations.BRUSH_NAMES.size()):
+		var brush: Button = _tile(_action_button(CityDecorations.BRUSH_NAMES[i], "decor_brush_%d" % i, CityDecorations.BRUSH_ICONS[i], "DockButton"))
+		brush.custom_minimum_size.x = 112
+		brush.add_theme_constant_override("icon_max_width", 34)
+		_active_marker(brush)
+		row.add_child(brush)
+		_decor_brushes.append(brush)
+	row.add_child(_divider())
+	_decor_undo = _tile(_action_button("Hoàn tác", "decor_undo", "undo", "DockButton"))
+	_decor_undo.custom_minimum_size.x = 112
+	row.add_child(_decor_undo)
+	_decor_undo_badge = PanelContainer.new()
+	_decor_undo_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var badge_style: StyleBoxFlat = HUDTheme.panel(HUDTheme.GOLD, 14, 0, false)
+	badge_style.content_margin_left = 8
+	badge_style.content_margin_right = 8
+	_decor_undo_badge.add_theme_stylebox_override("panel", badge_style)
+	_decor_undo_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_decor_undo_badge.offset_left = -40
+	_decor_undo_badge.offset_right = -10
+	_decor_undo_badge.offset_top = 2
+	_decor_undo_badge.offset_bottom = 30
+	_decor_undo_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_decor_undo_count = HUDTheme.number("0", 21, Color("4a3208"))
+	_decor_undo_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_decor_undo_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_decor_undo_badge.add_child(_decor_undo_count)
+	_decor_undo.add_child(_decor_undo_badge)
+	var done: Button = _tile(_action_button("Xong", "decor_done", "check", "PrimaryButton"))
+	done.custom_minimum_size.x = 120
+	done.add_theme_font_override("font", HUDTheme.heavy_font())
+	row.add_child(done)
+	_decor_card = PanelContainer.new()
+	_decor_card.name = "DecorOptions"
+	_decor_card.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.SURFACE, 28, 12))
+	_decor_layer.add_child(_decor_card)
+	_decor_card.resized.connect(_place_sculpt)
+	_decor_bar.resized.connect(_place_sculpt)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 4)
+	_decor_card.add_child(stack)
+	_decor_size_box = VBoxContainer.new()
+	_decor_size_box.add_theme_constant_override("separation", 4)
+	stack.add_child(_decor_size_box)
+	_decor_size_box.add_child(_caption("Cỡ cọ"))
+	var sizes := HBoxContainer.new()
+	sizes.add_theme_constant_override("separation", 4)
+	_decor_size_box.add_child(sizes)
+	for i: int in range(CityDecorations.RADII.size()):
+		var size_button: Button = _round_action(["brush_s", "brush_m", "brush_l"][i], "decor_size_%d" % i, "Cọ " + CityDecorations.SIZE_NAMES[i].to_lower())
+		size_button.add_theme_constant_override("icon_max_width", [18, 28, 40][i])
+		sizes.add_child(size_button)
+		_decor_sizes.append(size_button)
+	stack.add_child(_caption("Mật độ"))
+	var densities := HBoxContainer.new()
+	densities.add_theme_constant_override("separation", 4)
+	stack.add_child(densities)
+	for i: int in range(CityDecorations.DENSITY_NAMES.size()):
+		var density: Button = _action_button(CityDecorations.DENSITY_NAMES[i], "decor_density_%d" % i, ["strength_low", "strength_high"][i])
+		density.custom_minimum_size = Vector2(128, 84)
+		density.accessibility_name = "Mật độ " + CityDecorations.DENSITY_NAMES[i].to_lower()
+		densities.add_child(density)
+		_decor_densities.append(density)
+	_decor_count = HUDTheme.label("", 21, HUDTheme.MUTED)
+	_decor_count.custom_minimum_size.x = 256
+	_decor_count.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stack.add_child(_decor_count)
+	_decor_layer.hide()
+
+
+func set_decor(enabled: bool) -> void:
+	if enabled == _decorating:
+		return
+	_decorating = enabled
+	if enabled:
+		close_catalog()
+		_hide_details()
+		set_stats_visible(false)
+		set_service_layer("")
+		set_project_visible(false)
+		set_growth_visible(false)
+	_land.visible = not enabled and not _sculpting
+	_sync_toolbar()
+	if _decor_tween != null:
+		_decor_tween.kill()
+	if enabled:
+		_decor_layer.show()
+	if _reduced_motion():
+		_set_decor_slide(0.0 if enabled else 1.0)
+		_decor_layer.visible = enabled
+		if not enabled:
+			hide_coach()
+		return
+	_decor_tween = create_tween()
+	if enabled:
+		_decor_tween.tween_method(_set_decor_slide, _decor_slide, 0.0, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	else:
+		hide_coach()
+		_decor_tween.tween_method(_set_decor_slide, _decor_slide, 1.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_decor_tween.tween_callback(_decor_layer.hide)
+
+
+func _set_decor_slide(value: float) -> void:
+	_decor_slide = value
+	_place_sculpt()
+
+
+## Brush, size, density, undo and count from CityDecorations.
+func update_decor(state: Dictionary) -> void:
+	var brush: int = int(state.get("brush", 0))
+	for i: int in range(_decor_brushes.size()):
+		_decor_brushes[i].theme_type_variation = "DockActive" if i == brush else "DockButton"
+		_decor_brushes[i].get_node("Active").visible = i == brush
+	for i: int in range(_decor_sizes.size()):
+		_decor_sizes[i].theme_type_variation = "RoundActive" if i == int(state.get("size", 1)) else "RoundButton"
+	for i: int in range(_decor_densities.size()):
+		_decor_densities[i].theme_type_variation = "ChoiceActive" if i == int(state.get("density", 1)) else "Button"
+	_decor_size_box.visible = brush in [CityDecorations.Brush.FOREST, CityDecorations.Brush.FLOWERS, CityDecorations.Brush.ERASE]
+	var undo: int = int(state.get("undo", 0))
+	_decor_undo.disabled = undo <= 0
+	_decor_undo_badge.visible = undo > 0
+	HUDTheme.set_display_text(_decor_undo_count, str(undo))
+	var amount: int = int(state.get("count", 0))
+	_decor_count.text = "%s / %s cây, hoa\nMiễn phí · chỉ để trang trí" % [_number(amount), _number(CityDecorations.CAP)]
+	if amount >= CityDecorations.CAP:
+		_decor_count.text = "Đã đủ %s cây, hoa\nXóa bớt để trồng thêm" % _number(CityDecorations.CAP)
+	_decor_card.reset_size()
+	_place_sculpt()
+
+
+# --- Stats (Thống kê) -----------------------------------------------------------------
+
+func _build_stats() -> void:
+	_stats_panel = PanelContainer.new()
+	_stats_panel.name = "Stats"
+	_stats_panel.add_theme_stylebox_override("panel", _side_card())
+	_safe.add_child(_stats_panel)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 6)
+	_stats_panel.add_child(rows)
+	rows.add_child(_panel_heading("Thống kê", "close", func() -> void: action_requested.emit("stats_close"), "Đóng thống kê"))
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 16)
+	rows.add_child(columns)
+	var charts := VBoxContainer.new()
+	charts.add_theme_constant_override("separation", 8)
+	charts.custom_minimum_size.x = 440
+	columns.add_child(charts)
+	var looks: Array = [["Cư dân", "people", HUDTheme.WATER], ["Ngân sách", "coins", HUDTheme.GOLD], ["Hài lòng", "smile", Color("e58a7e")]]
+	for look: Array in looks:
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.SURFACE_DIM, 18, 8, false))
+		charts.add_child(card)
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 10)
+		card.add_child(line)
+		line.add_child(HUDTheme.badge(str(look[1]), 46, look[2]))
+		var copy := VBoxContainer.new()
+		copy.add_theme_constant_override("separation", -2)
+		copy.custom_minimum_size.x = 124
+		copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		copy.add_child(HUDTheme.label(str(look[0]), 21, HUDTheme.MUTED))
+		var value: Label = HUDTheme.number("0", 30)
+		copy.add_child(value)
+		line.add_child(copy)
+		var chart := CityStats.Chart.new()
+		chart.tint = (look[2] as Color).darkened(0.1)
+		chart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if str(look[0]) == "Hài lòng":
+			chart.fixed_max = 100.0
+		line.add_child(chart)
+		_stats_values.append(value)
+		_stats_charts.append(chart)
+	var needs := VBoxContainer.new()
+	needs.add_theme_constant_override("separation", 6)
+	needs.custom_minimum_size.x = 380
+	columns.add_child(needs)
+	needs.add_child(_caption("Nhu cầu hiện tại"))
+	_stats_need = HUDTheme.heading("", 23, HUDTheme.GREEN_DARK)
+	_stats_need.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_stats_need.custom_minimum_size.x = 380
+	needs.add_child(_stats_need)
+	for i: int in range(5):
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 8)
+		needs.add_child(line)
+		var icon: TextureRect = HUDTheme.icon_rect("home", 26, HUDTheme.MUTED)
+		line.add_child(icon)
+		var name_label: Label = HUDTheme.label("", 22)
+		name_label.custom_minimum_size.x = 104
+		line.add_child(name_label)
+		var meter := CityStats.Meter.new()
+		meter.custom_minimum_size.x = 72
+		meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(meter)
+		var note: Label = HUDTheme.label("", 21, HUDTheme.MUTED)
+		note.custom_minimum_size.x = 140
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		line.add_child(note)
+		_stats_rows.append({"icon": icon, "name": name_label, "meter": meter, "note": note})
+	_stats_budget = HUDTheme.label("", 22, HUDTheme.INK)
+	_stats_budget.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_stats_budget.custom_minimum_size.x = 380
+	needs.add_child(_stats_budget)
+	_stats_note = HUDTheme.label("Mỗi điểm là một kỳ 10 giây · lưu cùng thành phố", 21, HUDTheme.MUTED)
+	rows.add_child(_stats_note)
+	_stats_panel.resized.connect(_place_sheets)
+	_stats_panel.hide()
+
+
+func stats_visible() -> bool:
+	return _stats_panel != null and _stats_panel.visible
+
+
+func set_stats_visible(enabled: bool) -> void:
+	if _stats_panel == null or _stats_panel.visible == enabled:
+		return
+	if enabled:
+		set_growth_visible(false)
+		set_project_visible(false)
+		set_service_layer("")
+		close_catalog()
+		_metrics_panel.hide()
+	_stats_panel.visible = enabled
+	_place_sheets()
+	_sync_toolbar()
+
+
+func update_stats(map: DataMap, economy: CityEconomy) -> void:
+	if _stats_panel == null:
+		return
+	var net: int = economy.revenue(map.population) - economy.upkeep
+	var texts: Array[String] = [_number(map.population), "Miễn phí" if map.is_creative() else "$" + _number(map.cash), "%d%%" % economy.happiness]
+	for i: int in range(_stats_values.size()):
+		HUDTheme.set_display_text(_stats_values[i], texts[i])
+		_stats_charts[i].set_values(CityStats.series(map, i))
+	_stats_need.text = economy.need(map)
+	var calm: bool = _stats_need.text.begins_with("Dịch vụ cơ bản")
+	_stats_need.add_theme_color_override("font_color", HUDTheme.GREEN_DARK if calm else HUDTheme.RED.darkened(0.1))
+	var rows: Array[Dictionary] = CityStats.needs(map, economy)
+	for i: int in range(mini(rows.size(), _stats_rows.size())):
+		var row: Dictionary = rows[i]
+		var view: Dictionary = _stats_rows[i]
+		(view.icon as TextureRect).texture = load("res://sprites/ui/%s.svg" % str(row.icon)) as Texture2D
+		(view.icon as TextureRect).modulate = row.color
+		(view.name as Label).text = str(row.name)
+		var limit: int = int(row.limit)
+		var ratio: float = 0.0 if limit <= 0 else float(row.value) / float(limit)
+		var short: bool = limit > 0 and ratio < 0.999 and i in [1, 2]
+		(view.meter as CityStats.Meter).show_ratio(ratio if limit > 0 else (1.0 if int(row.value) > 0 else 0.0), HUDTheme.RED if short else (row.color as Color))
+		(view.note as Label).text = str(row.note)
+	_stats_budget.text = "Mỗi kỳ: thu $%s · chi $%s · %s$%s" % [_number(economy.revenue(map.population)), _number(economy.upkeep), "+" if net >= 0 else "−", _number(absi(net))]
+	if map.is_creative():
+		_stats_budget.text = "Xây tự do: không tính thu chi"
+	_stats_note.text = "Mỗi điểm là một kỳ 10 giây · %d kỳ gần nhất · lưu cùng thành phố" % CityStats.samples(map)
+
+
+## Sheets centred under the header; the photo controls follow the safe area.
+func _place_sheets() -> void:
+	if _safe == null:
+		return
+	if _stats_panel != null:
+		_stats_panel.size = _stats_panel.get_combined_minimum_size()
+		_stats_panel.position = Vector2(maxf(0.0, roundf((_safe.size.x - _stats_panel.size.x) / 2.0)), 96.0)
+	if _photo_layer != null:
+		_photo_layer.position = _safe.position
+		_photo_layer.size = _safe.size
+
+
+# --- Photo mode (Chụp ảnh) ------------------------------------------------------------
+
+func _build_photo() -> void:
+	_photo_layer = Control.new()
+	_photo_layer.name = "Photo"
+	_photo_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_photo_layer)
+	var leave: Button = _round_action("close", "photo_exit", "Thoát chụp ảnh")
+	leave.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	leave.offset_left = -84
+	leave.offset_bottom = 84
+	_photo_layer.add_child(leave)
+	_photo_hint = PanelContainer.new()
+	_photo_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hint_style: StyleBoxFlat = HUDTheme.panel(Color(HUDTheme.INK, 0.8), 22, 0)
+	hint_style.content_margin_left = 18
+	hint_style.content_margin_right = 18
+	hint_style.content_margin_top = 8
+	hint_style.content_margin_bottom = 8
+	_photo_hint.add_theme_stylebox_override("panel", hint_style)
+	_photo_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_photo_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_photo_hint.offset_top = 14
+	_photo_hint.add_child(HUDTheme.label("Một ngón kéo · Hai ngón xoay, nghiêng, thu phóng", 21, HUDTheme.SURFACE))
+	_photo_layer.add_child(_photo_hint)
+	var bottom := CenterContainer.new()
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_photo_layer.add_child(bottom)
+	_photo_bar = PanelContainer.new()
+	_photo_bar.name = "PhotoBar"
+	_photo_bar.add_theme_stylebox_override("panel", HUDTheme.panel(Color(HUDTheme.SURFACE, 0.94), 34, 8))
+	bottom.add_child(_photo_bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	_photo_bar.add_child(row)
+	_photo_sky = HBoxContainer.new()
+	_photo_sky.add_theme_constant_override("separation", 6)
+	row.add_child(_photo_sky)
+	var clock := HBoxContainer.new()
+	clock.add_theme_constant_override("separation", 8)
+	_photo_sky.add_child(clock)
+	clock.add_child(HUDTheme.icon_rect("sun", 30, HUDTheme.GOLD))
+	_photo_hour = HSlider.new()
+	_photo_hour.custom_minimum_size = Vector2(300, 84)
+	_photo_hour.min_value = 0.0
+	_photo_hour.max_value = 24.0
+	_photo_hour.step = 0.25
+	_photo_hour.accessibility_name = "Giờ trong ngày"
+	_slider_look(_photo_hour, HUDTheme.GOLD)
+	for icon: String in ["grabber", "grabber_highlight"]:
+		_photo_hour.add_theme_icon_override(icon, load("res://sprites/ui/slider_sun.svg") as Texture2D)
+	_photo_hour.value_changed.connect(func(hour: float) -> void:
+		_photo_time.text = _clock(hour)
+		photo_hour_requested.emit(hour)
+	)
+	clock.add_child(_photo_hour)
+	_photo_time = HUDTheme.number("12:00", 28, HUDTheme.INK)
+	_photo_time.custom_minimum_size.x = 84
+	_photo_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clock.add_child(_photo_time)
+	_photo_sky.add_child(_divider())
+	for look: Array in [["clear", "Nắng", "sun"], ["cloudy", "Mây", "cloud"], ["rain", "Mưa", "rain"]]:
+		var chip: Button = _tile(_action_button(str(look[1]), "photo_weather_" + str(look[0]), str(look[2]), "DockButton"))
+		chip.custom_minimum_size.x = 96
+		_photo_weather[str(look[0])] = chip
+		_photo_sky.add_child(chip)
+	_photo_sky.add_child(_divider())
+	var shutter: Button = _action_button("Chụp", "photo_capture", "camera", "PrimaryButton")
+	shutter.custom_minimum_size = Vector2(168, 84)
+	shutter.add_theme_font_size_override("font_size", 26)
+	shutter.add_theme_constant_override("icon_max_width", 34)
+	row.add_child(shutter)
+	_flash = ColorRect.new()
+	_flash.name = "Flash"
+	_flash.color = Color(1, 1, 1, 0)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(_flash)
+	_flash.hide()
+	_photo_layer.hide()
+
+
+func is_photo() -> bool:
+	return _photo
+
+
+## Photo mode: every HUD panel fades away; only the photo controls stay. `sky` is the
+## daylight state ({hour, weather}) or empty when the sky has no time-of-day yet.
+func set_photo(enabled: bool, sky: Dictionary = {}) -> void:
+	if enabled == _photo:
+		return
+	if enabled:
+		set_scenic(false)
+		close_catalog()
+		_hide_details()
+		set_stats_visible(false)
+		set_service_layer("")
+		set_project_visible(false)
+		set_growth_visible(false)
+	_photo = enabled
+	if _photo_tween != null:
+		_photo_tween.kill()
+	_photo_sky.visible = not sky.is_empty()
+	if not sky.is_empty():
+		_photo_hour.set_value_no_signal(float(sky.get("hour", 12.0)))
+		_photo_time.text = _clock(_photo_hour.value)
+		set_photo_weather(str(sky.get("weather", "clear")))
+	_sync_toolbar()
+	_place_sheets()
+	if enabled:
+		_photo_layer.show()
+		_photo_hint.show()
+		_photo_hint.modulate.a = 1.0
+		if _reduced_motion():
+			_safe.hide()
+			_photo_layer.modulate.a = 1.0
+			return
+		_photo_layer.modulate.a = 0.0
+		_photo_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_photo_tween.tween_property(_safe, "modulate:a", 0.0, 0.22)
+		_photo_tween.tween_callback(_safe.hide)
+		_photo_tween.tween_property(_photo_layer, "modulate:a", 1.0, 0.2)
+		_photo_tween.tween_interval(3.5)
+		_photo_tween.tween_property(_photo_hint, "modulate:a", 0.0, 0.4)
+		_photo_tween.tween_callback(_photo_hint.hide)
+	else:
+		_photo_layer.hide()
+		_photo_hint.modulate.a = 1.0
+		_safe.show()
+		_flash.hide()
+		if _reduced_motion():
+			_safe.modulate.a = 1.0
+			return
+		_photo_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_photo_tween.tween_property(_safe, "modulate:a", 1.0, 0.22)
+
+
+func set_photo_weather(kind: String) -> void:
+	for id: String in _photo_weather:
+		_photo_weather[id].theme_type_variation = "DockActive" if id == kind else "DockButton"
+
+
+## Hide the photo controls for a clean capture (and bring them back).
+func set_photo_controls(visible_now: bool) -> void:
+	_photo_layer.visible = visible_now and _photo
+	if not visible_now:
+		_toast_advancing = true
+		_toast.hide()
+		_toast_advancing = false
+
+
+## Camera-shutter flash over the whole screen.
+func flash() -> void:
+	if _reduced_motion():
+		return
+	_flash.show()
+	_flash.color = Color(1, 1, 1, 0.75)
+	var tween: Tween = _flash.create_tween()
+	tween.tween_property(_flash, "color:a", 0.0, 0.35).set_ease(Tween.EASE_OUT)
+	tween.tween_callback(_flash.hide)
+
+
+static func _clock(hour: float) -> String:
+	var minutes: int = roundi(fposmod(hour, 24.0) * 60.0) % 1440
+	return "%02d:%02d" % [minutes / 60, minutes % 60]
+
+
+# --- Settings (Cài đặt) ---------------------------------------------------------------
+
+func _build_settings() -> void:
+	_settings_overlay = PanelContainer.new()
+	_settings_overlay.name = "Settings"
+	_settings_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_settings_overlay.add_theme_stylebox_override("panel", _scrim(0.35, 0.7))
+	_root.add_child(_settings_overlay)
+	var center := CenterContainer.new()
+	_settings_overlay.add_child(center)
+	_settings_card = PanelContainer.new()
+	_settings_card.add_theme_stylebox_override("panel", HUDTheme.panel(HUDTheme.SURFACE, 32, 22))
+	center.add_child(_settings_card)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 10)
+	_settings_card.add_child(rows)
+	rows.add_child(_panel_heading("Cài đặt", "close", func() -> void: action_requested.emit("settings_close"), "Đóng cài đặt"))
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 24)
+	rows.add_child(columns)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 10)
+	left.custom_minimum_size.x = 400
+	columns.add_child(left)
+	left.add_child(_caption("Chung"))
+	for toggle: CheckButton in [_sound_toggle, _motion_toggle, _auto_cycle_toggle]:
+		left.add_child(toggle)
+	_auto_cycle_note = HUDTheme.label("", 21, HUDTheme.MUTED)
+	_auto_cycle_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_auto_cycle_note.custom_minimum_size.x = 400
+	left.add_child(_auto_cycle_note)
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 6)
+	right.custom_minimum_size.x = 440
+	columns.add_child(right)
+	right.add_child(_caption("Âm lượng"))
+	var effects: Array = _volume_row(right, "Hiệu ứng", "effects")
+	_effects_slider = effects[0]
+	_effects_value = effects[1]
+	var ambience: Array = _volume_row(right, "Âm nền", "ambience")
+	_ambience_slider = ambience[0]
+	_ambience_value = ambience[1]
+	right.add_child(_caption("Đồ họa"))
+	var quality := HBoxContainer.new()
+	quality.add_theme_constant_override("separation", 8)
+	right.add_child(quality)
+	for look: Array in [["Đẹp", "sparkle"], ["Tiết kiệm pin", "battery"]]:
+		var choice: Button = _action_button(str(look[0]), "quality_%d" % _quality_buttons.size(), str(look[1]))
+		choice.custom_minimum_size = Vector2(0, 84)
+		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		quality.add_child(choice)
+		_quality_buttons.append(choice)
+	var note: Label = HUDTheme.label("Tiết kiệm pin: tắt bóng đổ, giảm độ nét 3D, 30 hình/giây.", 21, HUDTheme.MUTED)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size.x = 440
+	right.add_child(note)
+	_settings_overlay.hide()
+
+
+func _volume_row(parent: VBoxContainer, title: String, channel: String) -> Array:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 10)
+	parent.add_child(line)
+	line.add_child(HUDTheme.icon_rect("volume", 28, HUDTheme.GREEN))
+	var name_label: Label = HUDTheme.label(title, 23)
+	name_label.custom_minimum_size.x = 110
+	line.add_child(name_label)
+	var slider := HSlider.new()
+	slider.custom_minimum_size = Vector2(200, 84)
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.min_value = 0.0
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.value = 1.0
+	slider.accessibility_name = title
+	_slider_look(slider, HUDTheme.GREEN)
+	line.add_child(slider)
+	var value: Label = HUDTheme.number("100%", 25, HUDTheme.GREEN_DARK)
+	value.custom_minimum_size.x = 76
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	line.add_child(value)
+	var dragging: Array[bool] = [false]
+	slider.drag_started.connect(func() -> void: dragging[0] = true)
+	slider.drag_ended.connect(func(_changed: bool) -> void:
+		dragging[0] = false
+		volume_requested.emit(channel, slider.value, true)
+	)
+	slider.value_changed.connect(func(amount: float) -> void:
+		HUDTheme.set_display_text(value, "%d%%" % roundi(amount * 100.0))
+		volume_requested.emit(channel, amount, not dragging[0])
+	)
+	return [slider, value]
+
+
+func settings_visible() -> bool:
+	return _settings_overlay != null and _settings_overlay.visible
+
+
+func set_settings_visible(enabled: bool) -> void:
+	if _settings_overlay != null:
+		_settings_overlay.visible = enabled
+
+
+## Show stored settings without emitting actions.
+func sync_settings(state: Dictionary) -> void:
+	_auto_cycle_toggle.set_pressed_no_signal(bool(state.get("auto_cycle", true)))
+	var daylight: bool = bool(state.get("daylight", false))
+	_auto_cycle_toggle.disabled = not daylight
+	_auto_cycle_note.text = "Trời tự chuyển sáng, chiều, tối theo thời gian chơi." if daylight else "Có khi bản đồ có bầu trời ngày đêm."
+	for pair: Array in [[_effects_slider, _effects_value, "effects"], [_ambience_slider, _ambience_value, "ambience"]]:
+		var amount: float = float(state.get(pair[2], 1.0))
+		(pair[0] as HSlider).set_value_no_signal(amount)
+		HUDTheme.set_display_text(pair[1], "%d%%" % roundi(amount * 100.0))
+	var quality: int = int(state.get("quality", 0))
+	for i: int in range(_quality_buttons.size()):
+		_quality_buttons[i].theme_type_variation = "ChoiceActive" if i == quality else "Button"
