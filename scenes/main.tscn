@@ -1,4 +1,4 @@
-[gd_scene load_steps=34 format=3 uid="uid://vgwrcfy1qawf"]
+[gd_scene load_steps=49 format=3 uid="uid://vgwrcfy1qawf"]
 
 [ext_resource type="Script" uid="uid://76g8ejmdibal" path="res://scripts/builder.gd" id="1_jybm7"]
 [ext_resource type="Environment" uid="uid://jbptgqvstei3" path="res://scenes/main-environment.tres" id="1_yndf3"]
@@ -31,6 +31,21 @@
 
 [ext_resource type="Resource" path="res://structures/service-power.tres" id="28_power"]
 [ext_resource type="Resource" path="res://structures/service-water.tres" id="29_water"]
+[ext_resource type="Resource" path="res://structures/landmark-windmill.tres" id="40_lm_windmill"]
+[ext_resource type="Resource" path="res://structures/landmark-pagoda.tres" id="40_lm_pagoda"]
+[ext_resource type="Resource" path="res://structures/landmark-brandenburg.tres" id="40_lm_brandenburg"]
+[ext_resource type="Resource" path="res://structures/landmark-pisa.tres" id="40_lm_pisa"]
+[ext_resource type="Resource" path="res://structures/landmark-bigben.tres" id="40_lm_bigben"]
+[ext_resource type="Resource" path="res://structures/landmark-arc.tres" id="40_lm_arc"]
+[ext_resource type="Resource" path="res://structures/landmark-liberty.tres" id="40_lm_liberty"]
+[ext_resource type="Resource" path="res://structures/landmark-pyramids.tres" id="40_lm_pyramids"]
+[ext_resource type="Resource" path="res://structures/landmark-colosseum.tres" id="40_lm_colosseum"]
+[ext_resource type="Resource" path="res://structures/landmark-basil.tres" id="40_lm_basil"]
+[ext_resource type="Resource" path="res://structures/landmark-redeemer.tres" id="40_lm_redeemer"]
+[ext_resource type="Resource" path="res://structures/landmark-taj.tres" id="40_lm_taj"]
+[ext_resource type="Resource" path="res://structures/landmark-opera.tres" id="40_lm_opera"]
+[ext_resource type="Resource" path="res://structures/landmark-eiffel.tres" id="40_lm_eiffel"]
+[ext_resource type="Script" path="res://scripts/city_scenery.gd" id="30_scenery"]
 
 [sub_resource type="LabelSettings" id="LabelSettings_q176i"]
 font = ExtResource("16_vlub6")
@@ -47,13 +62,17 @@ size = Vector2(32, 32)
 [node name="Main" type="Node3D"]
 script = ExtResource("25_game")
 
+[node name="Scenery" type="Node3D" parent="."]
+script = ExtResource("30_scenery")
+
 [node name="Ground" type="MeshInstance3D" parent="."]
 position = Vector3(-0.5, -0.025, -0.5)
+cast_shadow = 0
 mesh = SubResource("GroundMesh")
 
 [node name="Builder" type="Node3D" parent="." node_paths=PackedStringArray("selector", "selector_container", "view_camera", "gridmap")]
 script = ExtResource("1_jybm7")
-structures = Array[ExtResource("2_54v6r")]([ExtResource("2_bwyku"), ExtResource("3_o6o81"), ExtResource("3_6fpyf"), ExtResource("7_kqu4g"), ExtResource("8_1swhv"), ExtResource("4_b632v"), ExtResource("8_4il2q"), ExtResource("5_v5o2m"), ExtResource("6_f4603"), ExtResource("10_84or2"), ExtResource("12_8obn7"), ExtResource("13_ut2cy"), ExtResource("9_ifw7y"), ExtResource("10_vaeah"), ExtResource("13_t5d2v"), ExtResource("28_power"), ExtResource("29_water")])
+structures = Array[ExtResource("2_54v6r")]([ExtResource("2_bwyku"), ExtResource("3_o6o81"), ExtResource("3_6fpyf"), ExtResource("7_kqu4g"), ExtResource("8_1swhv"), ExtResource("4_b632v"), ExtResource("8_4il2q"), ExtResource("5_v5o2m"), ExtResource("6_f4603"), ExtResource("10_84or2"), ExtResource("12_8obn7"), ExtResource("13_ut2cy"), ExtResource("9_ifw7y"), ExtResource("10_vaeah"), ExtResource("13_t5d2v"), ExtResource("28_power"), ExtResource("29_water"), ExtResource("40_lm_windmill"), ExtResource("40_lm_pagoda"), ExtResource("40_lm_brandenburg"), ExtResource("40_lm_pisa"), ExtResource("40_lm_bigben"), ExtResource("40_lm_arc"), ExtResource("40_lm_liberty"), ExtResource("40_lm_pyramids"), ExtResource("40_lm_colosseum"), ExtResource("40_lm_basil"), ExtResource("40_lm_redeemer"), ExtResource("40_lm_taj"), ExtResource("40_lm_opera"), ExtResource("40_lm_eiffel")])
 selector = NodePath("Selector")
 selector_container = NodePath("Selector/Container")
 view_camera = NodePath("../View/Camera")
@@ -75,6 +94,8 @@ script = ExtResource("8_yovpv")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 30)
 environment = ExtResource("1_yndf3")
 fov = 20.0
+near = 1.0
+far = 700.0
 
 [node name="GridMap" type="GridMap" parent="."]
 cell_size = Vector3(1, 1, 1)
@@ -91,9 +112,16 @@ billboard = 1
 no_depth_test = true
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-transform = Transform3D(-0.422618, -0.694272, 0.582563, 0, 0.642788, 0.766044, -0.906308, 0.323744, -0.271654, 0, 0, 0)
+transform = Transform3D(0.940376, 0.190202, -0.281986, -0.000000, 0.829038, 0.559193, 0.340136, -0.525852, 0.779607, 0, 0, 0)
+light_color = Color(1, 0.84, 0.64, 1)
+light_energy = 1.6
 shadow_enabled = true
-shadow_opacity = 0.75
+shadow_opacity = 0.72
+shadow_blur = 1.6
+directional_shadow_mode = 1
+directional_shadow_split_1 = 0.3
+directional_shadow_blend_splits = true
+directional_shadow_max_distance = 70.0
 
 [node name="CanvasLayer" type="CanvasLayer" parent="."]
 script = ExtResource("26_hud")

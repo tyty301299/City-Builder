@@ -11,10 +11,10 @@ func _init() -> void:
 	var version: String = str(ProjectSettings.get_setting("application/config/version", ""))
 	if expected.is_empty() or version != expected:
 		errors.append("export version %s differs from source %s" % [version, expected])
-	for path: String in ["res://scenes/main.tscn", "res://scripts/builder.gd", "res://scripts/city_game.gd", "res://scripts/city_life.gd", "res://scripts/city_traffic.gd", "res://scripts/city_neighborhood.gd", "res://scripts/city_service_view.gd", "res://models/city_car.tscn", "res://content/campaign.tres", "res://content/development.tres"]:
+	for path: String in ["res://scenes/main.tscn", "res://scripts/builder.gd", "res://scripts/city_game.gd", "res://scripts/city_life.gd", "res://scripts/city_traffic.gd", "res://scripts/city_neighborhood.gd", "res://scripts/city_service_view.gd", "res://models/modern/hatch.tscn", "res://models/modern/house_a.tscn", "res://models/modern/toy_material.tres", "res://content/campaign.tres", "res://content/development.tres"]:
 		if not ResourceLoader.exists(path):
 			errors.append("missing gameplay resource: " + path)
-	for path: String in ["res://tests/verify_game.gd", "res://tests/session_checks.gd", "res://tests/audit_export.gd", "res://scenes/ui_review.tscn", "res://scenes/service_review.tscn", "res://scenes/life_review.tscn", "res://scenes/development_review.tscn", "res://scenes/interaction_review.tscn", "res://scripts/ui_review.gd", "res://scripts/service_review.gd", "res://scripts/life_review.gd", "res://scripts/development_review.gd", "res://scripts/interaction_review.gd"]:
+	for path: String in ["res://tests/verify_game.gd", "res://tests/session_checks.gd", "res://tests/audit_export.gd", "res://scenes/ui_review.tscn", "res://scenes/service_review.tscn", "res://scenes/life_review.tscn", "res://scenes/development_review.tscn", "res://scenes/interaction_review.tscn", "res://scenes/world_review.tscn", "res://scripts/ui_review.gd", "res://scripts/service_review.gd", "res://scripts/life_review.gd", "res://scripts/development_review.gd", "res://scripts/interaction_review.gd", "res://scripts/world_review.gd"]:
 		if ResourceLoader.exists(path):
 			errors.append("test fixture shipped in normal export: " + path)
 	for path: String in ["res://scenes/performance_review.tscn", "res://scripts/performance_review.gd", "res://tests/frame_statistics.gd", "res://tests/investment_checks.gd", "res://scenes/investment_review.tscn", "res://scripts/investment_review.gd"]:

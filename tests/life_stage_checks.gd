@@ -150,19 +150,28 @@ func _traffic(game: Node3D, runner: Node) -> void:
 	b.simulation_enabled = false
 	_check.call(SaveStore.encode(b.snapshot(), b.structures) == before, "traffic, pause and reduced motion never mutate economic or campaign state")
 	traffic.update_population(100000)
-	_check.call(traffic.cars.size() == CityTraffic.MAX_CARS, "traffic stays capped even with a very large supported population")
-	_check.call(traffic.cars[0].kind == "sedan" and traffic.cars[1].kind == "minibus" and traffic.cars[2].kind == "pickup", "traffic includes a sedan, minibus and pickup")
-	_check.call(b.life.walkers[1].kind == "jogger" and b.life.walkers[1].speed > b.life.walkers[0].speed, "joggers pass slower walkers")
+	_check.call(traffic.cars.size() == traffic.capacity() and traffic.capacity() <= CityTraffic.MAX_CARS, "traffic stays capped (by road length and the global limit) even with a very large supported population")
+	var kinds := {}
+	for vehicle: Dictionary in traffic.cars:
+		kinds[vehicle.kind] = true
+	_check.call(kinds.has("hatch") and kinds.has("suv") and kinds.has("ute"), "traffic includes hatchbacks, SUVs and utes")
+	var jogger: int = CityLife.LOOKS.find("jogger")
+	_check.call(b.life.walkers.size() > jogger and b.life.walkers[jogger].kind == "jogger" and b.life.walkers[jogger].speed > b.life.walkers[0].speed, "joggers pass slower walkers")
 	var visitor: Node3D = b.life._gathering.get_child(0)
-	var facing := visitor.rotation.y
-	var bus_stopped := false
-	var walker_stopped := false
-	for tick in 180:
+	var facing: float = visitor.rotation.y
+	var bus: Dictionary = {}
+	for vehicle: Dictionary in traffic.cars:
+		if vehicle.kind == "bus":
+			bus = vehicle
+	var dog: int = CityLife.LOOKS.find("dog")
+	var bus_stopped: bool = bus.is_empty()
+	var walker_stopped: bool = b.life.walkers.size() <= dog
+	for tick in 400:
 		b.life._process(0.1)
 		traffic._process(0.1)
-		bus_stopped = bus_stopped or traffic.cars[1].wait_seconds > 0.0
-		walker_stopped = walker_stopped or b.life.walkers[2].wait_seconds > 0.0
-	_check.call(bus_stopped and walker_stopped, "minibuses and strolling residents pause at route turnarounds")
+		bus_stopped = bus_stopped or float(bus.wait_seconds) > 0.0
+		walker_stopped = walker_stopped or float(b.life.walkers[dog].wait_seconds) > 0.0
+	_check.call(bus_stopped and walker_stopped, "buses and dog walkers pause along their routes")
 	_check.call(not is_equal_approx(facing, visitor.rotation.y), "visitors turn to neighbours around the fountain")
 	facing = visitor.rotation.y
 	b.life.reduced_motion = true

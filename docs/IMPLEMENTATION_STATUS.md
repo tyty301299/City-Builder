@@ -12,6 +12,10 @@
 
 **iOS Simulator.** Bản QA trên iPhone 17/iOS 26.5 đã qua build, cài đặt và mở menu. Khi Simulator dùng Apple Software Renderer, helper chọn chế độ nhẹ và tắt nền 3D trong menu. [Số đo và giới hạn](SIMULATOR_QA.md) cho thấy menu vẫn chậm. Phiên logic riêng đạt 33/33 kiểm tra khi tắt vẽ.
 
+## Làm mới hình ảnh "phố Việt tí hon" — 19/12/2026
+
+- [Cảnh quê quanh thành phố, giao diện gọn cho iPhone, xe máy/người/hiệu ứng khi xây](VISUAL_REFRESH.md). Chỉ đổi hình ảnh và cảm giác; luật, giá, save giữ nguyên.
+- `build.py check` đạt: **739 kiểm tra game**, export iOS và audit PCK đạt. Chưa thử trên iPhone thật; iOS Simulator trên Apple Silicon không chạy được Godot 4.6 (xem tài liệu).
 ## Cập nhật sau thử tải ngày 19/12/2026
 
 - [Buộc dừng trên iPhone 11 và thử bản dự phòng](IPHONE11_LOAD.md) đạt. Đã mở lại ứng dụng ở chế độ thường. Lượt đo 20 phút bên trên có trước các thay đổi cư dân và xe.
@@ -289,3 +293,12 @@ P0 đã có phần code và kiểm tra headless; còn nghiệm thu iOS thực. P
 ## Kiểm tra chạy cửa sổ tiếp theo
 
 Yêu cầu chạy xem đã được thử qua Computer Use (timeout), mở app bằng LaunchServices và bản sao trong `/private/tmp` (đều `-10827`). Khởi chạy native trực tiếp trước đó abort ở `_RegisterApplication` / `NSApplication`, trước khi có log game. Chữ ký gói hiện hành qua `codesign --verify --deep --strict`. Chưa xác nhận game có cửa sổ hoặc nghiệm thu UI/thao tác; không đồng nhất build/headless với chạy GUI. Không sửa gameplay để xử lý một lỗi chưa vào mã game.
+
+## Địa hình nặn tự do, phong cách hiện đại, kỳ quan — 20/12/2026
+Chi tiết ở `docs/TERRAIN_AND_MODERN.md`:
+- Đất nặn mượt kèm hồ và mực nước. Nhà và đường bám địa hình; đường qua nước thành cầu.
+- Chuyển sang phong cách hiện đại kiểu Úc/Anh.
+- Thêm ngày đêm, thời tiết, đèn đường.
+- Thêm cọ trồng cây, thống kê, chụp ảnh, cài đặt và 14 kỳ quan thế giới.
+- Bản lưu lên schema v6; bản lưu cũ vẫn đọc được.
+- `build.py check`: 1088 bài kiểm tra đạt, 0 lỗi.

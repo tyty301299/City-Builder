@@ -115,6 +115,16 @@ func _ready() -> void:
 	await InvestmentChecks.new().run(self)
 	await GrowthChoiceChecks.new().run(self)
 	await GuideRoadChecks.new().run(self)
+	await SceneryChecks.new().run(self)
+	await LifeFeelChecks.new().run(self)
+	await TerrainChecks.new().run(self)
+	await TerrainBuildChecks.new().run(self)
+	await TerrainLifeChecks.new().run(self)
+	await TerrainToolsChecks.new().run(self)
+	await ModernLookChecks.new().run(self)
+	await WorldTimeChecks.new().run(self)
+	await PremiumUIChecks.new().run(self)
+	await LandmarkChecks.new().run(self)
 	print("CITY CHECKS: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
@@ -774,9 +784,10 @@ func _guided_campaign(catalog: Array[Structure], plot_tier: int = 2) -> void:
 		return
 	for index: int in [11, 15, 16]:
 		var mesh: Mesh = CityMeshBaker.bake(catalog[index].model)
-		check(mesh.get_surface_count() > 5 and mesh.get_aabb().size.y > 0.5, "composite landmark preserves all parts and transforms: %d" % index)
+		var parts: int = ModernLookChecks.scene_triangles(catalog[index].model)
+		check(parts > 200 and ModernLookChecks.triangles(mesh) == parts and mesh.get_aabb().size.y > 0.5, "composite landmark preserves all parts and transforms: %d" % index)
 		check(mesh.get_aabb().size.x <= 1.0 and mesh.get_aabb().size.z <= 1.0, "landmark stays inside a grid tile: %d" % index)
-	check(catalog[11].model.resource_path.ends_with("neighborhood_shop.tscn") and catalog[16].model.resource_path.ends_with("water_station.tscn"), "store and water models no longer share placeholder geometry")
+	check(catalog[11].model.resource_path.ends_with("modern/corner_shop.tscn") and catalog[16].model.resource_path.ends_with("modern/water_station.tscn"), "store and water models no longer share placeholder geometry")
 
 
 func _living_city(builder: Node3D) -> void:
